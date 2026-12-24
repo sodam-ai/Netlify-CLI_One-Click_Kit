@@ -208,7 +208,13 @@ try {
   Remove-Item -LiteralPath (Join-Path $site 'server.pem')
   Put (Join-Path $site 'reset-password.js')
   Check 'suspicious name needs a yes' { (Act @{ act = 'deploy'; dir = $site; siteId = 's1' }).err -eq 'suspicious' -and @(Cmds).Count -eq 0 }
-  Check 'acknowledged suspicious name goes through' { (Act @{ act = 'deploy'; dir = $site; siteId = 's1'; ackSecrets = $true }).ok }
+  Check 'a bare true is not a list of acknowledged files' { (Act @{ act = 'deploy'; dir = $site; siteId = 's1'; ackSecrets = $true }).err -eq 'suspicious' }
+  Check 'acknowledged suspicious name goes through' { (Act @{ act = 'deploy'; dir = $site; siteId = 's1'; ackSecrets = @('reset-password.js') }).ok }
+  Put (Join-Path $site 'secret-new.txt')
+  ResetCalls
+  $r = Act @{ act = 'deploy'; dir = $site; siteId = 's1'; ackSecrets = @('reset-password.js') }
+  Check 'a file that appeared after the list was shown is refused' { $r.err -eq 'suspicious' -and @($r.files) -contains 'secret-new.txt' -and @(Cmds).Count -eq 0 }
+  Remove-Item -LiteralPath (Join-Path $site 'secret-new.txt')
   Check 'kit folder refused by server' { (Act @{ act = 'deploy'; dir = $kit; siteId = 's1' }).err -eq 'folder' }
   Check 'file path refused by server' { (Act @{ act = 'deploy'; dir = (Join-Path $site 'index.html'); siteId = 's1' }).err -eq 'folder' }
 
@@ -220,17 +226,18 @@ try {
   Check 'deploy before build is refused' { (Act @{ act = 'deploy'; dir = $proj; siteId = 's1' }).err -eq 'build-first' -and @(Cmds).Count -eq 0 }
   Check 'parts need a yes' { (Act @{ act = 'parts'; dir = $proj }).err -eq 'confirm' }
   Check 'parts installed' { (Act @{ act = 'parts'; dir = $proj; confirm = 'YES' }).ok -and (Test-Path -LiteralPath (Join-Path $proj 'node_modules')) }
+  Check 'build needs a yes' { (Act @{ act = 'build'; dir = $proj; siteId = 's1' }).err -eq 'confirm' }
   Ctl @{ buildNoOutput = $true }
-  Check 'build without output is a failure' { $b = Act @{ act = 'build'; dir = $proj; siteId = 's1' }; -not $b.ok -and $b.error -eq 'nooutput' }
+  Check 'build without output is a failure' { $b = Act @{ act = 'build'; dir = $proj; siteId = 's1'; confirm = 'YES' }; -not $b.ok -and $b.error -eq 'nooutput' }
   Ctl @{}
   ResetCalls
-  $b = Act @{ act = 'build'; dir = $proj; siteId = 's1' }
+  $b = Act @{ act = 'build'; dir = $proj; siteId = 's1'; confirm = 'YES' }
   Check 'build offline for an unlinked folder, result scanned' { $b.ok -and $b.result.scan.count -eq 1 -and (@(Calls)[-1].argv -contains '--offline') }
   $r = Act @{ act = 'deploy'; dir = $proj; siteId = 's1' }
   $d = @(Calls | Where-Object { $_.argv[0] -eq 'deploy' })[-1]
   Check 'built folder is what gets uploaded' { $r.ok -and $d.argv[([Array]::IndexOf($d.argv, '--dir') + 1)] -eq (Join-Path $proj 'out') -and $d.argv -contains '--no-build' }
   Ctl @{ buildMakesKey = $true }
-  [void](Act @{ act = 'build'; dir = $proj; siteId = 's1' })
+  [void](Act @{ act = 'build'; dir = $proj; siteId = 's1'; confirm = 'YES' })
   Ctl @{}
   Check 'key file in build output blocks' { (Act @{ act = 'deploy'; dir = $proj; siteId = 's1' }).err -eq 'keys' }
 
@@ -252,7 +259,7 @@ try {
 
   # a build error is not a netlify "site not found"
   Ctl @{ buildFail = 'Module not found: Error: Cannot resolve ./x (401 modules)' }
-  Check 'a build error is reported as a plain failure' { $b = Act @{ act = 'build'; dir = $proj; siteId = 's1' }; -not $b.ok -and $b.error -eq 'failed' }
+  Check 'a build error is reported as a plain failure' { $b = Act @{ act = 'build'; dir = $proj; siteId = 's1'; confirm = 'YES' }; -not $b.ok -and $b.error -eq 'failed' }
   Ctl @{}
 
   # --- practice ---
@@ -269,6 +276,24 @@ try {
   ResetCalls
   $r = Act @{ act = 'practice' }
   Check 'deleted practice site is recreated once' { $r.ok -and @(Cmds | Where-Object { $_ -eq 'sites:create' }).Count -eq 1 }
+
+  foreach ($n in @('a.pem', 'my-secret.txt')) {
+    Put (Join-Path $kit "sample-site\$n")
+    ResetCalls
+    $r = Act @{ act = 'practice' }
+    Check "practice checks sample-site too ($n)" { $r.refused -and @($r.files) -contains $n -and @(Cmds).Count -eq 0 }
+    Remove-Item -LiteralPath (Join-Path $kit "sample-site\$n")
+  }
+
+  Put (Join-Path $kit 'sample-site\netlify\edge-functions\x.js')
+  ResetCalls
+  $r = Act @{ act = 'practice' }
+  Check 'practice refuses edge code in sample-site' { $r.refused -and @(Cmds).Count -eq 0 }
+  Remove-Item -LiteralPath (Join-Path $kit 'sample-site\netlify') -Recurse -Force
+  Put (Join-Path $site 'netlify\edge-functions\x.js')
+  ResetCalls
+  Check 'the server refuses a deploy that would run edge code' { (Act @{ act = 'deploy'; dir = $site; siteId = 's1' }).err -eq 'folder' -and @(Cmds).Count -eq 0 }
+  Remove-Item -LiteralPath (Join-Path $site 'netlify') -Recurse -Force
 
   # --- one job at a time ---
   Ctl @{ slow = 2500 }

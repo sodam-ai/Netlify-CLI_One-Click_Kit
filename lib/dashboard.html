@@ -164,6 +164,7 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
     empty: '올릴 파일이 없는 폴더예요.',
     toomany: '파일이 2만 개를 넘어요. 웹사이트 파일만 든 폴더를 골라 주세요.',
     keys: '비밀 열쇠 파일이 있어 올릴 수 없어요.',
+    suspicious: '비밀이 담겼을 수 있는 이름의 파일이 새로 생겼어요. [다시 시도]를 눌러 목록을 확인해 주세요.',
     busy: '다른 작업이 아직 진행 중이에요. 잠시 뒤 다시 시도해 주세요.',
     gone: '도우미가 꺼졌어요. 이 창을 닫고 bat 파일을 다시 실행해 주세요.'
   };
@@ -323,15 +324,36 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
     working('폴더를 확인하는 중입니다');
     var found = await api('/api/inspect', { dir: dir });
     if (!found.ok) return blocked(dir, found.message, found.suggest);
-    var scan = found.scan;
-    if (found.needsBuild) {
-      if (found.needsParts) {
-        var partsLog = working('필요한 부품을 설치하는 중입니다', '고른 폴더에 필요한 것들을 받는 중이에요. 몇 분 걸릴 수 있어요.');
-        await job({ act: 'parts', dir: found.dir, confirm: 'YES' }, partsLog);
-      }
-      var buildLog = working('완성본을 만드는 중입니다', '고른 프로젝트를 빌드하고 있어요.');
-      scan = (await job({ act: 'build', dir: found.dir, siteId: found.linked || '' }, buildLog)).scan;
+    if (found.needsBuild) return confirmBuild(found);
+    return checkFiles(found, found.scan);
+  }
+
+  // building runs the folder's own programs: that needs a yes
+  function confirmBuild(found) {
+    show('runcheck', [
+      h('h1', null, '이 폴더의 프로그램을 실행할까요?'),
+      h('p', { class: 'small path' }, found.dir),
+      h('div', { class: 'note warn' }, '올리기 전에 완성본을 만들어야 해요. 그러려면 이 폴더에 적힌 명령이 내 컴퓨터에서 실행됩니다. 내가 만들었거나 믿을 수 있는 폴더일 때만 누르세요.'),
+      h('div', { class: 'card' },
+        found.needsParts ? h('p', null, '부품 설치: ', h('code', null, 'npm install')) : null,
+        h('p', { class: 'path' }, '빌드 명령: ', found.buildCommand === '(multi-line)' ? '여러 줄이에요. netlify.toml 파일을 열어 확인해 주세요.' : h('code', null, found.buildCommand))),
+      found.linked ? h('p', { class: 'small' }, '이 폴더가 내 Netlify 사이트에 연결돼 있으면 그 사이트의 설정값(환경 변수)도 함께 쓰일 수 있어요.') : null,
+      button('run-build', '실행하고 계속', function () { run(function () { return build(found); }, again(found.dir)); }, 'pri big'),
+      button('other', '다른 폴더 고르기', function () { run(chooseFolder); }, 'big')
+    ]);
+  }
+
+  async function build(found) {
+    if (found.needsParts) {
+      var partsLog = working('필요한 부품을 설치하는 중입니다', '고른 폴더에 필요한 것들을 받는 중이에요. 몇 분 걸릴 수 있어요.');
+      await job({ act: 'parts', dir: found.dir, confirm: 'YES' }, partsLog);
     }
+    var buildLog = working('완성본을 만드는 중입니다', '고른 프로젝트를 빌드하고 있어요.');
+    var made = await job({ act: 'build', dir: found.dir, siteId: found.linked || '', confirm: 'YES' }, buildLog);
+    return checkFiles(found, made.scan);
+  }
+
+  async function checkFiles(found, scan) {
     if (!scan) throw { code: 'empty' };
     if (scan.keys.length) return blocked(found.dir, '비밀 열쇠 파일이 들어 있어 올릴 수 없어요. 이 파일을 폴더 밖으로 옮긴 뒤 다시 골라 주세요.', [], scan.keys);
     if (scan.capped) throw { code: 'toomany' };
@@ -386,7 +408,7 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
       return h('label', { class: 'pick' }, radio, h('span', null, h('b', null, title), extra ? h('div', { class: 'small path' }, extra) : null));
     }
     function send(prod) {
-      var body = { act: 'deploy', dir: found.dir, prod: prod, confirm: 'YES', ackSecrets: true };
+      var body = { act: 'deploy', dir: found.dir, prod: prod, confirm: 'YES', ackSecrets: scan.suspicious };
       if (chosen) body.siteId = chosen;
       else {
         if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(newName.value)) {
@@ -432,7 +454,7 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
 
   async function deploy(body, dir, prod) {
     working(prod ? '진짜로 공개하는 중입니다' : '올리는 중입니다', '파일이 많으면 조금 걸려요.');
-    result(await job(body), dir, false);
+    result(await job(body), dir, false, body.ackSecrets);
   }
 
   async function practice() {
@@ -440,7 +462,7 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
     result(await job({ act: 'practice' }), null, true);
   }
 
-  function result(r, dir, isPractice) {
+  function result(r, dir, isPractice, seen) {
     var copy = button('copy', '주소 복사', function () {
       navigator.clipboard.writeText(r.url).then(function () { copy.textContent = '복사했어요'; });
     });
@@ -451,7 +473,7 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
       h('p', { class: 'small' }, r.prod ? '이제 누구나 이 주소로 볼 수 있어요.' : '주소를 아는 사람은 볼 수 있을 수 있어요(계정 설정에 따라 다름).'),
       isPractice ? h('p', { class: 'small' }, '연습용 사이트 하나가 내 Netlify 계정에 만들어져 있어요. 다음 연습에도 이 사이트를 다시 씁니다.') : null,
       (!r.prod && !isPractice && dir) ? button('republish', '이 내용으로 진짜 공개 — ' + (r.siteName || '내 사이트'), function () {
-        var body = { act: 'deploy', dir: dir, siteId: r.siteId, prod: true, confirm: 'YES', ackSecrets: true };
+        var body = { act: 'deploy', dir: dir, siteId: r.siteId, prod: true, confirm: 'YES', ackSecrets: seen };
         run(function () { return deploy(body, dir, true); }, again(dir));
       }, 'live big') : null
     ]);

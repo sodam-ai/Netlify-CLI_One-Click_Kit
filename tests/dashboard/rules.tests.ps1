@@ -95,6 +95,38 @@ try {
   Check 'scan keeps .well-known' { $s.sample -contains '.well-known\security.txt' }
   Check 'scan finds key files' { @($s.keys).Count -eq 1 -and $s.keys[0] -eq 'keys\a.pem' }
   Check 'scan finds suspicious names' { @($s.suspicious).Count -eq 1 -and $s.suspicious[0] -eq 'reset-password.js' }
+  # netlify-cli only leaves node_modules out when the uploaded folder is its project root
+  Put 'sub\.git\HEAD'; Put 'sub\package.json' '{}'; Put 'sub\node_modules\y\b.pem'
+  Put 'sub\dist\index.html'; Put 'sub\dist\node_modules\x\a.pem'
+  Check 'node_modules under a publish subfolder is checked' { @((Get-UploadScan (At 'sub\dist') -Project (At 'sub')).keys) -contains 'node_modules\x\a.pem' }
+  Check 'node_modules is left out at the project root' { @((Get-UploadScan (At 'sub') -Project (At 'sub')).keys).Count -eq 0 }
+  Put 'repo\.git\HEAD'; Put 'repo\web\index.html'; Put 'repo\web\node_modules\c.pem'
+  Check 'a plain folder inside a git repository is not the project root' { @((Get-UploadScan (At 'repo\web') -Project (At 'repo\web')).keys).Count -eq 1 }
+
+  # the topmost package.json above a folder becomes the project root
+  Put 'mono\package.json' '{}'; Put 'mono\app\index.html'; Put 'mono\app\node_modules\d.pem'
+  Check 'a package.json further up means node_modules is uploaded' { @((Get-UploadScan (At 'mono\app') -Project (At 'mono\app')).keys).Count -eq 1 }
+  Put 'mono2\.git\HEAD'; Put 'mono2\package.json' '{}'; Put 'mono2\app\package.json' '{}'; Put 'mono2\app\node_modules\e.pem'
+  Check 'a repository package.json wins over the folder own one' { @((Get-UploadScan (At 'mono2\app') -Project (At 'mono2\app')).keys).Count -eq 1 }
+
+  # edge functions run on this PC while deploying, build or not
+  Put 'edge\index.html'; Put 'edge\netlify\edge-functions\x.js'
+  Check 'edge functions without a build go to the advanced menu' { $v = V (At 'edge'); -not $v.ok -and $v.code -eq 'advanced' }
+  Put 'edge2\index.html'; Put 'edge2\netlify.toml' "[build]`nedge_functions = `"fx`""
+  Check 'a custom edge functions folder is noticed' { (V (At 'edge2')).code -eq 'advanced' }
+  Put 'edge3\index.html'; Put 'edge3\.netlify\v1\edge-functions\y.js'
+  Check 'generated edge functions are noticed' { (V (At 'edge3')).code -eq 'advanced' }
+  Put 'mono3\netlify\edge-functions\x.js'; Put 'mono3\web\index.html'
+  Check 'edge functions in a parent folder are noticed' { (V (At 'mono3\web')).code -eq 'advanced' }
+  Put 'edge4\index.html'; Put 'edge4\.netlify\edge-functions\.vendor\z.js'
+  Check 'a leftover cache folder is not edge code' { (V (At 'edge4')).ok }
+
+  # the confirmation screen must show what will really run
+  Put 'cmd\netlify.toml' "[build]`ncommand = `"echo \`"a\`" && b`""; Put 'cmd\index.html'
+  Check 'a command with quotes is shown whole' { (V (At 'cmd')).buildCommand -ceq 'echo "a" && b' }
+  Put 'ctxcmd\netlify.toml' "[build]`ncommand = `"echo ok`"`n[context.production]`ncommand = `"other`""; Put 'ctxcmd\index.html'
+  Check 'a production-only command goes to the advanced menu' { (V (At 'ctxcmd')).code -eq 'advanced' }
+
   1..12 | ForEach-Object { Put "many\f$_.txt" }
   Check 'scan stops at the cap' { $m = Get-UploadScan (At 'many') 5; $m.capped -and $m.count -eq 5 }
 

@@ -23,12 +23,13 @@ function Get-TomlBuild([string]$Dir) {
     $key = $matches[1]
     $raw = $matches[2]
     $val = ''
-    if ($raw -match '^(?:"([^"]*)"|''([^'']*)'')') { $val = "$($matches[1])$($matches[2])" }
+    if ($raw -match '^"((?:[^"\\]|\\.)*)"') { $val = $matches[1] -replace '\\(["\\])', '$1' }
+    elseif ($raw -match '^''([^'']*)''') { $val = $matches[1] }
     if ($section -eq 'build') {
       # any command line means "this project builds", even a multi-line one
       if ($key -eq 'command' -and -not $val) { $val = '(multi-line)' }
       $r[$key] = $val
-    } elseif ($section -like 'context.*' -and $key -ne 'command') {
+    } elseif ($section -like 'context.*' -and ($key -ne 'command' -or $section -eq 'context.production')) {
       $r.contextPublish = $true
     }
   }
@@ -45,10 +46,51 @@ function Get-LinkedSiteId([string]$Dir) {
   return $null
 }
 
-# Same leave-out rules as netlify-cli (commands\deploy\deploy.js): node_modules, dot names
-# except .well-known, __MACOSX.
-function Get-UploadScan([string]$Dir, [int]$Max = 20000) {
+# netlify-cli leaves node_modules out only when the folder it uploads is also its project root
+# (commands\deploy\deploy.js). A package.json or a git repository further up can make a parent
+# folder the root instead. When in doubt this answers no, so the files get checked.
+function Test-CliSkipsModules([string]$Publish, [string]$Project) {
+  $full = Get-FullDir $Project
+  if ((Get-FullDir $Publish) -ine $full) { return $false }
+  if (Test-Path -LiteralPath (Join-Path $full '.git') -PathType Container) { return $true }
+  $own = $false
+  foreach ($n in @('package.json', 'netlify.toml', '.netlify')) {
+    if (Test-Path -LiteralPath (Join-Path $full $n)) { $own = $true }
+  }
+  $up = [IO.Path]::GetDirectoryName($full)
+  while ($up) {
+    foreach ($n in @('package.json', 'netlify.toml')) {
+      if (Test-Path -LiteralPath (Join-Path $up $n)) { return $false }
+    }
+    if (Test-Path -LiteralPath (Join-Path $up '.git') -PathType Container) { return $own }
+    $up = [IO.Path]::GetDirectoryName($up)
+  }
+  return $true
+}
+
+# A deploy bundles edge functions by running their code on this PC, even with --no-build.
+# netlify-cli may take a parent folder as the project, so the parents are looked at too.
+function Test-EdgeCode([string]$Dir) {
+  $d = Get-FullDir $Dir
+  while ($d) {
+    foreach ($n in @('netlify\edge-functions', '.netlify\edge-functions', '.netlify\v1\edge-functions')) {
+      $f = Join-Path $d $n
+      if (-not (Test-Path -LiteralPath $f -PathType Container)) { continue }
+      if (@(Get-ChildItem -LiteralPath $f -Force | Where-Object { -not $_.Name.StartsWith('.') }).Count -gt 0) { return $true }
+    }
+    $toml = Join-Path $d 'netlify.toml'
+    if ((Test-Path -LiteralPath $toml -PathType Leaf) -and ([IO.File]::ReadAllText($toml) -match '(?m)^[^#\r\n]*\bedge_functions["'']?\s*=')) { return $true }
+    $d = [IO.Path]::GetDirectoryName($d)
+  }
+  return $false
+}
+
+# Same leave-out rules as netlify-cli: dot names except .well-known, __MACOSX, and
+# node_modules only in the case above. $Project is the folder netlify-cli runs in.
+function Get-UploadScan([string]$Dir, [int]$Max = 20000, [string]$Project = '') {
   $root = Get-FullDir $Dir
+  if (-not $Project) { $Project = $root }
+  $skipModules = Test-CliSkipsModules $root $Project
   $count = 0
   $bytes = [long]0
   $capped = $false
@@ -65,7 +107,7 @@ function Get-UploadScan([string]$Dir, [int]$Max = 20000) {
     try { $items = (New-Object IO.DirectoryInfo($d)).GetFileSystemInfos() } catch { continue }
     foreach ($i in $items) {
       $n = $i.Name
-      if ($n -ieq 'node_modules' -or ($n.StartsWith('.') -and $n -ine '.well-known') -or $n.StartsWith('__MACOSX')) { continue }
+      if (($skipModules -and $n -ieq 'node_modules') -or ($n.StartsWith('.') -and $n -ine '.well-known') -or $n.StartsWith('__MACOSX')) { continue }
       if ($i -is [IO.DirectoryInfo]) { $stack.Push($i.FullName); continue }
       if ($count -ge $Max) { $capped = $true; break }
       $count++
@@ -80,7 +122,7 @@ function Get-UploadScan([string]$Dir, [int]$Max = 20000) {
 }
 
 function New-Verdict([bool]$ok, [string]$code, [string]$message) {
-  return @{ ok = $ok; code = $code; message = $message; suggest = @(); needsBuild = $false; needsParts = $false; publishDir = '' }
+  return @{ ok = $ok; code = $code; message = $message; suggest = @(); needsBuild = $false; needsParts = $false; publishDir = ''; buildCommand = '' }
 }
 
 function Get-WebSubFolders([string]$full) {
@@ -140,6 +182,11 @@ function Read-DeployFolder([string]$Path, [string]$KitRoot) {
   $hasPkg = Test-Path -LiteralPath (Join-Path $full 'package.json') -PathType Leaf
   $subs = Get-WebSubFolders $full
 
+  # with a build command the window asks before running anything; without one nothing may run
+  if (-not $toml.command -and (Test-EdgeCode $full)) {
+    return New-Verdict $false 'advanced' '이 폴더(또는 상위 폴더)에는 올릴 때 내 컴퓨터에서 실행되는 코드(edge functions)가 있어요. 믿을 수 있는 폴더라면 [고급 메뉴]에서 올려 주세요.'
+  }
+
   if ($toml.has) {
     $advanced = '설정이 복잡한 프로젝트예요. [고급 메뉴]에서 올려 주세요.'
     if ($toml.base -or $toml.contextPublish -or $toml.inline) { return New-Verdict $false 'advanced' $advanced }
@@ -157,6 +204,7 @@ function Read-DeployFolder([string]$Path, [string]$KitRoot) {
     $v.publishDir = $pub
     if ($toml.command) {
       $v.needsBuild = $true
+      $v.buildCommand = $toml.command
       $v.needsParts = $hasPkg -and -not (Test-Path -LiteralPath (Join-Path $full 'node_modules'))
     } elseif (-not (Test-Path -LiteralPath (Join-Path $pub 'index.html') -PathType Leaf)) {
       return New-Verdict $false 'noweb' '올릴 폴더에 index.html 이 없어요.'

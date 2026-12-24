@@ -157,17 +157,21 @@ async function main() {
   check('practice needs one click', (await p.until('result')) && p.clicks === before + 1);
   check('practice says that a site was made in the account', /연습용 사이트/.test(await p.text()));
 
-  // 4. a project that builds: parts and build happen without asking
+  // 4. a project that builds: one yes before the folder's own programs run
   await p.click('home'); await p.until('home');
   fs.rmSync(site, { recursive: true, force: true });
   w.put(path.join(site, 'netlify.toml'), '[build]\r\ncommand = "npm run build"\r\npublish = "out"\r\n');
   w.put(path.join(site, 'package.json'), '{}');
   await p.click('deploy');
-  check('build project reaches the target screen on its own', await p.until('target'));
+  check('a build project asks before running anything', (await p.until('runcheck')) && /npm run build/.test(await p.text()));
+  check('run check screen fits 400', await p.shot('runcheck-400.png', 400));
+  check('nothing ran before the yes', !fs.existsSync(path.join(site, 'node_modules')) && w.calls().filter((c) => c.argv[0] === 'build').length === 0);
+  await p.click('run-build');
+  check('build project reaches the target screen after the yes', await p.until('target'));
   check('parts were installed and the project built', fs.existsSync(path.join(site, 'node_modules')) && fs.existsSync(path.join(site, 'out', 'index.html')));
   // the source may have changed since: picking the folder again must build again
   await p.click('home'); await p.until('home');
-  await p.click('deploy'); await p.until('target');
+  await p.click('deploy'); await p.until('runcheck'); await p.click('run-build'); await p.until('target');
   check('the same project is built again on the next upload', w.calls().filter((c) => c.argv[0] === 'build').length === 2, String(w.calls().filter((c) => c.argv[0] === 'build').length));
 
   // a folder that may need a build offers its finished folder as a button
@@ -193,6 +197,15 @@ async function main() {
   check('suspicious name is listed on the target screen', (await p.until('target')) && /reset-password\.js/.test(await p.text()));
   await p.click('preview');
   check('and one click still publishes the preview', await p.until('result'));
+  // a new suspicious file after the list was shown: publishing stops and says so
+  w.put(path.join(site, 'secret-late.txt'));
+  await p.click('republish');
+  check('a late suspicious file stops the publish', (await p.until('error')) && /비밀/.test(await p.text()));
+  // that refusal is a 400 on purpose: take exactly that one entry out of the script-error list
+  const refused = p.errors.findIndex((e) => /status of 400/.test(e));
+  if (refused >= 0) p.errors.splice(refused, 1);
+  await p.click('retry');
+  check('retry lists the new file', (await p.until('target')) && /secret-late\.txt/.test(await p.text()));
 
   // 7. the other screens open, and a failure is shown as a failure
   await p.click('home'); await p.until('home');

@@ -342,6 +342,17 @@ function Invoke-Act($b) {
   function Refuse([string]$err, [int]$code = 400, $files = $null, [string]$message = '') {
     return @{ code = $code; body = @{ err = $err; files = $files; message = $message } }
   }
+  # every upload goes through this: $null, or why these files must not go up.
+  # $ack = the names that were shown on the screen before the button was pressed
+  function Test-Upload([string]$publish, [string]$project, $ack, [string]$message = '') {
+    $scan = Get-UploadScan $publish -Project $project
+    if ($scan.count -eq 0) { return Refuse 'empty' 400 $null $message }
+    if ($scan.capped) { return Refuse 'toomany' 400 $null $message }
+    if ($scan.keys.Count -gt 0) { return Refuse 'keys' 400 @($scan.keys) $message }
+    $new = @($scan.suspicious | Where-Object { @($ack) -notcontains $_ })
+    if ($new.Count -gt 0) { return Refuse 'suspicious' 400 $new $message }
+    return $null
+  }
   $act = [string]$b.act
   if ($act -notmatch '^(node-install|install|uninstall|login|login-check|logout|sites|teams|parts|build|deploy|practice)$') { return Refuse 'act' }
   if ($script:task -and $script:task.running) { return Refuse 'busy' 409 }
@@ -428,6 +439,9 @@ function Invoke-Act($b) {
           }))
     } elseif ($act -eq 'practice') {
       $dir = Join-Path $kit 'sample-site'
+      $no = Test-Upload $dir $dir @() '연습용 폴더(sample-site)에 올리면 안 되는 파일이 있거나 비어 있어요. 원래 파일만 남기고 다시 해 주세요.'
+      if ($no) { return $no }
+      if (Test-EdgeCode $dir) { return Refuse 'edge' 400 $null '연습용 폴더(sample-site)에 원래 없던 실행 코드(edge functions)가 있어요. 그 파일을 옮긴 뒤 다시 해 주세요.' }
       $extra = @{ practice = $true; dir = $dir; cwd = $dir; prod = $false }
       $saved = ''
       $pf = Join-Path $dataDir 'practice.json'
@@ -460,6 +474,8 @@ function Invoke-Act($b) {
       } elseif ($act -eq 'build') {
         if (-not $v.needsBuild) { return Refuse 'nobuild' }
         if ($v.needsParts) { return Refuse 'parts' }
+        # the build command comes from the folder: run it only after a yes
+        if ([string]$b.confirm -cne 'YES') { return Refuse 'confirm' }
         # with the linked site the build also gets that site's settings; otherwise stay offline
         $linked = Get-LinkedSiteId $dir
         $a = if ($linked -and $linked -eq [string]$b.siteId) { @('build') } else { @('build', '--offline') }
@@ -468,18 +484,15 @@ function Invoke-Act($b) {
               param($t, $out)
               if (-not (Test-Path -LiteralPath (Join-Path $t.pub 'index.html'))) { return 'nooutput' }
               $script:built[$t.dir] = $true
-              $t.result = @{ publishDir = $t.pub; scan = (Get-UploadScan $t.pub) }
+              $t.result = @{ publishDir = $t.pub; scan = (Get-UploadScan $t.pub -Project $t.dir) }
               return $null
             }))
         $extra = @{ showLog = $true; dir = $dir; pub = $v.publishDir }
       } else {
         if ($v.needsBuild -and -not $script:built[$dir]) { return Refuse 'build-first' 409 }
         if (-not (Test-Path -LiteralPath $v.publishDir -PathType Container)) { return Refuse 'build-first' 409 }
-        $scan = Get-UploadScan $v.publishDir
-        if ($scan.count -eq 0) { return Refuse 'empty' }
-        if ($scan.capped) { return Refuse 'toomany' }
-        if ($scan.keys.Count -gt 0) { return Refuse 'keys' 400 @($scan.keys) }
-        if ($scan.suspicious.Count -gt 0 -and $b.ackSecrets -ne $true) { return Refuse 'suspicious' 400 @($scan.suspicious) }
+        $no = Test-Upload $v.publishDir $dir @($b.ackSecrets | Where-Object { $_ -is [string] })
+        if ($no) { return $no }
         $prod = ($b.prod -eq $true)
         if ($prod -and [string]$b.confirm -cne 'YES') { return Refuse 'confirm' }
         $extra = @{ dir = $v.publishDir; cwd = $dir; prod = $prod }
@@ -535,13 +548,13 @@ function Select-Folder {
 
 function Get-Inspection([string]$dir) {
   $v = Test-DeployFolder $dir $kit
-  $r = @{ ok = $v.ok; code = $v.code; message = $v.message; suggest = @($v.suggest); needsBuild = $v.needsBuild; needsParts = $v.needsParts; dir = $dir; publishDir = $v.publishDir; scan = $null; linked = $null; built = $false }
+  $r = @{ ok = $v.ok; code = $v.code; message = $v.message; suggest = @($v.suggest); needsBuild = $v.needsBuild; needsParts = $v.needsParts; buildCommand = $v.buildCommand; dir = $dir; publishDir = $v.publishDir; scan = $null; linked = $null; built = $false }
   if ($v.ok) {
     $full = Get-FullDir $dir
     $r.dir = $full
     $r.linked = Get-SiteForFolder $full
     $r.built = [bool]$script:built[$full]
-    if ((-not $v.needsBuild -or $r.built) -and (Test-Path -LiteralPath $v.publishDir)) { $r.scan = Get-UploadScan $v.publishDir }
+    if ((-not $v.needsBuild -or $r.built) -and (Test-Path -LiteralPath $v.publishDir)) { $r.scan = Get-UploadScan $v.publishDir -Project $full }
   }
   return $r
 }
