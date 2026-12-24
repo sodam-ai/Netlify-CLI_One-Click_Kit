@@ -1,5 +1,8 @@
 # Netlify One-Click Kit (Netlify CLI One-Click Kit)
 
+> [!WARNING]
+> **Security fix in progress (2026-12-25):** do **not** choose a folder you got from someone else or downloaded in the helper window. A problem that can run a program inside that folder without asking, or upload files from your PC along with it, is being fixed. Use only folders you made yourself.
+
 A Windows tool that lets you **put your website on the internet** with **a few button clicks**, without knowing any commands.
 Double-click `시작하기.bat` ("Start here") and a **helper window** opens.
 
