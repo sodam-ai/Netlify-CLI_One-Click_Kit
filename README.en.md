@@ -245,7 +245,7 @@ Put a `netlify.toml` at the top of your website folder and the helper will also 
 | A folder with a file that cannot be read | It cannot be checked | Close the program using that file, or choose another folder |
 | 0 files, or more than 20,000 | Cannot upload | Choose a folder with website files only |
 | A folder with edge functions (parent folders included) and no build command | Just uploading runs that code on your PC | If you trust the folder, use the **advanced menu** |
-| Complex `netlify.toml` (`base`, context-specific `publish`, etc.) | Could upload the wrong thing | Use the **advanced menu** |
+| Complex `netlify.toml` (`base`, context-specific settings, a build command written over several lines, `{ }` values, dotted names, etc.) | Could upload the wrong thing | Use the **advanced menu** |
 
 - Files with `password` or `secret` in their names only trigger a **warning**. If uploaded, others can see them, so check first. If such a file appears after the list was shown, publishing stops and tells you again.
 - Files starting with a dot (such as `.env`, except `.well-known`) are not uploaded.

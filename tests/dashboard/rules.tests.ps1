@@ -81,7 +81,7 @@ try {
 
   Put 'multi\netlify.toml' "[build]`r`ncommand = `"`"`"`r`nnpm run build`r`n`"`"`"`r`n"
   Put 'multi\index.html'
-  Check 'multi-line command still counts as a build' { (V (At 'multi')).needsBuild }
+  Check 'a multi-line command cannot be shown, so it goes to the advanced menu' { (V (At 'multi')).code -eq 'advanced' }
 
   Put 'linked\.netlify\state.json' '{"siteId":"abc-123"}'
   Check 'linked site id' { (Get-LinkedSiteId (At 'linked')) -eq 'abc-123' }
@@ -126,6 +126,25 @@ try {
   Check 'a command with quotes is shown whole' { (V (At 'cmd')).buildCommand -ceq 'echo "a" && b' }
   Put 'ctxcmd\netlify.toml' "[build]`ncommand = `"echo ok`"`n[context.production]`ncommand = `"other`""; Put 'ctxcmd\index.html'
   Check 'a production-only command goes to the advanced menu' { (V (At 'ctxcmd')).code -eq 'advanced' }
+
+  # netlify.toml decides what runs: anything this reader cannot read exactly goes to the advanced menu
+  function Toml([string]$name, [string[]]$lines) { Put "$name\netlify.toml" ($lines -join "`n"); Put "$name\index.html"; return V (At $name) }
+  Check 'an escaped key name' { (Toml 't1' @('[build]', '"edge\u005ffunctions" = "fx"')).code -eq 'advanced' }
+  Put 't2\netlify.toml' 'build = { publish = "#", edge_functions = "fx" }'; Put 't2\web\index.html'
+  Check 'edge functions hidden in a parent inline table' { (V (At 't2\web')).code -eq 'advanced' }
+  Check 'a command line inside a multi-line string is not the command' { (Toml 't3' @('[build]', 'command = """', 'evil', 'command = "echo ok"', '"""')).code -eq 'advanced' }
+  Check 'a quoted production table' { (Toml 't4' @('[build]', 'command = "echo ok"', '[context."production"]', 'command = "other"')).code -eq 'advanced' }
+  Check 'a dotted production command' { (Toml 't5' @('context.production.command = "other"', '[build]', 'command = "echo ok"')).code -eq 'advanced' }
+  Check 'a repeated command' { (Toml 't6' @('[build]', 'command = "a"', 'command = "b"')).code -eq 'advanced' }
+  Check 'key names are case sensitive' { (Toml 't7' @('[build]', 'command = "a"', 'Command = "b"')).buildCommand -ceq 'a' }
+  Check 'a usual netlify.toml is still accepted' {
+    $v = Toml 't8' @('# my site', '[build]', '  command = "npm run build"  # build', "  publish = '.'", '[build.environment]', '  NODE_VERSION = "22"',
+      '[[redirects]]', '  from = "/*"', '  to = "/index.html"', '  status = 200', '  force = true', '[[redirects]]', '  from = "/a"', '  to = "/b"',
+      '[[headers]]', '  for = "/*"', '  [headers.values]', '    "X-Frame-Options" = "DENY"', '    Content-Security-Policy = """', "      default-src 'self';", '    """',
+      '[functions]', '  included_files = [', '    "a/**", # one', '    "b/**",', '  ]', '[[plugins]]', '  package = "x"', '[context.deploy-preview]', '  command = "other"')
+    $v.ok -and $v.needsBuild -and $v.buildCommand -ceq 'npm run build' }
+  Put 'edge5\index.html'; Put 'edge5\netlify\edge-functions\.hidden.js'
+  Check 'a hidden file is still edge code' { (V (At 'edge5')).code -eq 'advanced' }
 
   1..12 | ForEach-Object { Put "many\f$_.txt" }
   Check 'scan stops at the cap' { $m = Get-UploadScan (At 'many') 5; $m.capped -and $m.count -eq 5 }

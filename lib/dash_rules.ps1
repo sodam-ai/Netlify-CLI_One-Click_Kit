@@ -7,32 +7,96 @@ function Test-Under([string]$child, [string]$parent) {
   return ($child -ieq $parent) -or $child.StartsWith($parent + '\', [StringComparison]::OrdinalIgnoreCase)
 }
 
-# Reads only what the dashboard needs from netlify.toml.
+# Reads only what the dashboard needs from netlify.toml. What it answers decides what may run on
+# this PC, so it reads a plain subset of TOML exactly and says "not simple" to everything else:
+# escapes other than \" and \\, dotted keys, { } tables, repeated keys, and build settings
+# written over several lines. Those folders go to the advanced menu.
 function Get-TomlBuild([string]$Dir) {
-  $r = @{ has = $false; publish = ''; command = ''; base = ''; contextPublish = $false; inline = $false }
+  $r = @{ has = $false; simple = $true; edge = $false; publish = ''; command = ''; base = ''; contextPublish = $false }
   $f = Join-Path $Dir 'netlify.toml'
   if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return $r }
   $r.has = $true
-  $section = ''
-  foreach ($line in [IO.File]::ReadAllLines($f)) {
-    $t = $line.Trim()
-    if ($t -match '^\[\[?\s*([^\]]+?)\s*\]\]?') { $section = $matches[1]; continue }
-    # "build = { ... }" and "build.command = ..." are not read here: leave them to the advanced menu
-    if (-not $section -and $t -match '^build\s*(\.|=)') { $r.inline = $true }
-    if ($t -notmatch '^(command|publish|base)\s*=\s*(.*)$') { continue }
-    $key = $matches[1]
-    $raw = $matches[2]
-    $val = ''
-    if ($raw -match '^"((?:[^"\\]|\\.)*)"') { $val = $matches[1] -replace '\\(["\\])', '$1' }
-    elseif ($raw -match '^''([^'']*)''') { $val = $matches[1] }
-    if ($section -eq 'build') {
-      # any command line means "this project builds", even a multi-line one
-      if ($key -eq 'command' -and -not $val) { $val = '(multi-line)' }
-      $r[$key] = $val
-    } elseif ($section -like 'context.*' -and ($key -ne 'command' -or $section -eq 'context.production')) {
-      $r.contextPublish = $true
+  $text = [IO.File]::ReadAllText($f)
+  if ($text -match '\r(?!\n)|[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]') { $r.simple = $false; return $r }
+
+  $basic = '"(?:[^"\\]|\\["\\])*"'
+  $literal = "'[^']*'"
+  $name = '(?:[A-Za-z0-9_-]+|"[^"\\]*"|''[^'']*'')'
+  $scalar = "(?:$basic|$literal|[A-Za-z0-9_+.:-]+)"
+  $items = "(?:$scalar[ \t]*,[ \t]*)*(?:$scalar[ \t]*)?"
+  $end = '[ \t]*(?:#.*)?$'
+
+  $parts = @()
+  $id = ''
+  $tables = 0
+  $seen = New-Object System.Collections.Hashtable ([StringComparer]::Ordinal)
+  $open = ''  # inside a value that goes on: '"""', "'''" or ']'
+  foreach ($line in ($text -split '\r?\n')) {
+    if ($open -eq ']') {
+      if ($line -cnotmatch "^[ \t]*$items(\])?$end") { $r.simple = $false; break }
+      if ($matches[1]) { $open = '' }
+      continue
     }
+    if ($open) {
+      $at = $line.IndexOf($open)
+      $body = if ($at -lt 0) { $line } else { $line.Substring(0, $at) }
+      if ($open -eq '"""' -and $body.Contains('\')) { $r.simple = $false; break }
+      if ($at -lt 0) { continue }
+      if ($line.Substring($at + 3) -cnotmatch "^$end") { $r.simple = $false; break }
+      $open = ''
+      continue
+    }
+    $t = $line.Trim(' ', "`t")
+    if (-not $t -or $t.StartsWith('#')) { continue }
+
+    if ($t -cmatch "^(\[\[?)[ \t]*($name(?:[ \t]*\.[ \t]*$name)*)[ \t]*(\]\]?)$end") {
+      $left = $matches[1]; $inner = $matches[2]
+      if ($left.Length -ne $matches[3].Length) { $r.simple = $false; break }
+      $parts = @([regex]::Matches($inner, $name) | ForEach-Object { $_.Value.Trim('"', "'") })
+      $tables++
+      $id = $parts -join '.'
+      if ($left -eq '[[') {
+        if (($parts[0] -ceq 'build' -and $parts.Count -eq 1) -or ($parts[0] -ceq 'context' -and $parts.Count -le 2)) { $r.simple = $false; break }
+        $id = "$id#$tables"
+      }
+      continue
+    }
+
+    if ($t -cnotmatch "^($name)[ \t]*=[ \t]*(.*)$") { $r.simple = $false; break }
+    $key = $matches[1].Trim('"', "'")
+    $raw = $matches[2]
+    if ($seen.ContainsKey("$id|$key")) { $r.simple = $false; break }
+    $seen["$id|$key"] = $true
+    if ($key -ceq 'edge_functions') { $r.edge = $true }
+
+    $inBuild = $parts.Count -eq 1 -and $parts[0] -ceq 'build'
+    $inContext = $parts.Count -eq 2 -and $parts[0] -ceq 'context'
+    $important = ($inBuild -or $inContext) -and ($key -cin @('command', 'publish', 'base'))
+    $val = $null
+    if ($raw.StartsWith('"""') -or $raw.StartsWith("'''")) {
+      if ($important) { $r.simple = $false; break }
+      $q = $raw.Substring(0, 3)
+      $rest = $raw.Substring(3)
+      $at = $rest.IndexOf($q)
+      $body = if ($at -lt 0) { $rest } else { $rest.Substring(0, $at) }
+      if ($q -eq '"""' -and $body.Contains('\')) { $r.simple = $false; break }
+      if ($at -lt 0) { $open = $q } elseif ($rest.Substring($at + 3) -cnotmatch "^$end") { $r.simple = $false; break }
+    } elseif ($raw.StartsWith('[')) {
+      if ($important -or $raw -cnotmatch "^\[[ \t]*$items(\])?$end") { $r.simple = $false; break }
+      if (-not $matches[1]) { $open = ']' }
+    } elseif ($raw -cmatch "^($basic)$end") {
+      $val = $matches[1].Substring(1, $matches[1].Length - 2) -replace '\\(["\\])', '$1'
+    } elseif ($raw -cmatch "^($literal)$end") {
+      $val = $matches[1].Substring(1, $matches[1].Length - 2)
+    } elseif (-not $important -and $raw -cmatch "^[A-Za-z0-9_+.:-]+$end") {
+      $val = ''
+    } else { $r.simple = $false; break }
+
+    if (-not $important) { continue }
+    if ($inBuild) { $r[$key] = $val }
+    elseif ($key -cne 'command' -or $parts[1] -ceq 'production') { $r.contextPublish = $true }
   }
+  if ($open) { $r.simple = $false }
   return $r
 }
 
@@ -76,10 +140,12 @@ function Test-EdgeCode([string]$Dir) {
     foreach ($n in @('netlify\edge-functions', '.netlify\edge-functions', '.netlify\v1\edge-functions')) {
       $f = Join-Path $d $n
       if (-not (Test-Path -LiteralPath $f -PathType Container)) { continue }
-      if (@(Get-ChildItem -LiteralPath $f -Force | Where-Object { -not $_.Name.StartsWith('.') }).Count -gt 0) { return $true }
+      # .vendor under .netlify\edge-functions is a cache netlify itself leaves behind; all else counts
+      $found = @(Get-ChildItem -LiteralPath $f -Force | Where-Object { -not ($n -eq '.netlify\edge-functions' -and $_.Name -eq '.vendor') })
+      if ($found.Count -gt 0) { return $true }
     }
-    $toml = Join-Path $d 'netlify.toml'
-    if ((Test-Path -LiteralPath $toml -PathType Leaf) -and ([IO.File]::ReadAllText($toml) -match '(?m)^[^#\r\n]*\bedge_functions["'']?\s*=')) { return $true }
+    $toml = Get-TomlBuild $d
+    if ($toml.edge -or -not $toml.simple) { return $true }
     $d = [IO.Path]::GetDirectoryName($d)
   }
   return $false
@@ -184,12 +250,12 @@ function Read-DeployFolder([string]$Path, [string]$KitRoot) {
 
   # with a build command the window asks before running anything; without one nothing may run
   if (-not $toml.command -and (Test-EdgeCode $full)) {
-    return New-Verdict $false 'advanced' '이 폴더(또는 상위 폴더)에는 올릴 때 내 컴퓨터에서 실행되는 코드(edge functions)가 있어요. 믿을 수 있는 폴더라면 [고급 메뉴]에서 올려 주세요.'
+    return New-Verdict $false 'advanced' '이 폴더(또는 상위 폴더)에 올릴 때 내 컴퓨터에서 실행되는 코드(edge functions)나 확인할 수 없는 설정 파일이 있어요. 믿을 수 있는 폴더라면 [고급 메뉴]에서 올려 주세요.'
   }
 
   if ($toml.has) {
     $advanced = '설정이 복잡한 프로젝트예요. [고급 메뉴]에서 올려 주세요.'
-    if ($toml.base -or $toml.contextPublish -or $toml.inline) { return New-Verdict $false 'advanced' $advanced }
+    if (-not $toml.simple -or $toml.base -or $toml.contextPublish) { return New-Verdict $false 'advanced' $advanced }
     $pub = $full
     $rel = $toml.publish -replace '^(\.?[\\/])+', ''
     if ($rel -and $rel -ne '.') { $pub = Get-FullDir (Join-Path $full $rel) }

@@ -336,7 +336,7 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
       h('div', { class: 'note warn' }, '올리기 전에 완성본을 만들어야 해요. 그러려면 이 폴더에 적힌 명령이 내 컴퓨터에서 실행됩니다. 내가 만들었거나 믿을 수 있는 폴더일 때만 누르세요.'),
       h('div', { class: 'card' },
         found.needsParts ? h('p', null, '부품 설치: ', h('code', null, 'npm install')) : null,
-        h('p', { class: 'path' }, '빌드 명령: ', found.buildCommand === '(multi-line)' ? '여러 줄이에요. netlify.toml 파일을 열어 확인해 주세요.' : h('code', null, found.buildCommand))),
+        h('p', { class: 'path' }, '빌드 명령: ', h('code', null, found.buildCommand))),
       found.linked ? h('p', { class: 'small' }, '이 폴더가 내 Netlify 사이트에 연결돼 있으면 그 사이트의 설정값(환경 변수)도 함께 쓰일 수 있어요.') : null,
       button('run-build', '실행하고 계속', function () { run(function () { return build(found); }, again(found.dir)); }, 'pri big'),
       button('other', '다른 폴더 고르기', function () { run(chooseFolder); }, 'big')
