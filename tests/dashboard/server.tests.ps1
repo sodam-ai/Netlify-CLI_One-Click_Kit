@@ -39,10 +39,14 @@ if "%1"=="config" echo %npm_config_prefix%& exit /b 0
 if "%1"=="cache" exit /b 0
 if exist "%KIT_FAKE_NPMFAIL%" echo npm ERR boom& exit /b 1
 if "%1"=="uninstall" goto :UN
+if "%1"=="run" goto :B
 if "%2"=="-g" goto :G
 md node_modules 2>nul
 echo {"npm":"parts"}>>"%KIT_FAKE_LOG%"
 exit /b 0
+:B
+"%KIT_NODE%" "%KIT_FAKE_JS%" build
+exit /b %errorlevel%
 :G
 md "%npm_config_prefix%\node_modules\netlify-cli\bin" 2>nul
 copy /y "%KIT_FAKE_JS%" "%npm_config_prefix%\node_modules\netlify-cli\bin\run.js" >nul
@@ -62,12 +66,15 @@ $saved = @{}
 $set = @{
   APPDATA = $appdata; LOCALAPPDATA = $local; USERPROFILE = $prof; npm_config_prefix = $prefix
   PATH = "$fakebin;$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
-  KIT_NODE = $node; KIT_NETLIFY_JS = $cli; KIT_BROWSER = 'none'; KIT_OPEN_LOG = $openLog; KIT_DATA_DIR = $data
+  KIT_NODE = $node; KIT_NETLIFY_JS = $cli; KIT_NETLIFY_CONFIG = (Join-Path $env:APPDATA 'npm\node_modules\netlify-cli\node_modules\@netlify\config'); KIT_BROWSER = 'none'; KIT_OPEN_LOG = $openLog; KIT_DATA_DIR = $data
   KIT_NO_FRESH_PATH = '1'; KIT_FAKE_LOG = $callLog; KIT_FAKE_CTL = $ctl; KIT_FAKE_JS = (Join-Path $here 'fake-netlify.js')
   KIT_FAKE_NPMFAIL = (Join-Path $tmp 'npmfail'); KIT_PICK = (Join-Path $tmp 'picked'); KIT_NODEVER_FILE = $nodeVerFile
   NETLIFY_AUTH_TOKEN = ''; KIT_WINGET = (Join-Path $tmp 'no-winget.exe')
 }
 foreach ($k in $set.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $set[$k]) }
+# some shells already set this; a normal PC does not, and the tests must not lean on it
+$saved['NoDefaultCurrentDirectoryInExePath'] = $env:NoDefaultCurrentDirectoryInExePath
+[Environment]::SetEnvironmentVariable('NoDefaultCurrentDirectoryInExePath', $null)
 
 function Ctl($o) { [IO.File]::WriteAllText($ctl, (ConvertTo-Json -InputObject $o -Compress), $utf8) }
 function Calls { if (Test-Path -LiteralPath $callLog) { @(Get-Content -LiteralPath $callLog -Encoding UTF8 | ForEach-Object { ConvertFrom-Json -InputObject $_ }) } else { @() } }
@@ -180,7 +187,20 @@ try {
   $r = Act @{ act = 'deploy'; dir = $site; siteId = 's1'; prod = $false }
   Check 'preview deploy returns address' { $r.ok -and $r.result.url -eq 'https://d1--my-site.netlify.app' -and -not $r.result.prod }
   $d = @(Calls | Where-Object { $_.argv[0] -eq 'deploy' })[0]
-  Check 'deploy uses the exact folder' { $d.cwd -eq $site -and $d.argv[([Array]::IndexOf($d.argv, '--dir') + 1)] -eq $site }
+  $used = $d.argv[([Array]::IndexOf($d.argv, '--dir') + 1)]
+  Check 'netlify runs in the kit''s own folder, never in the chosen one' { $d.cwd.StartsWith($work) -and -not $used.StartsWith($site) -and $used.StartsWith($d.cwd) }
+  Check 'exactly the checked files are uploaded' { (@($d.files) -join ',') -ceq 'index.html' }
+  Check 'the copy is removed afterwards' { -not (Test-Path -LiteralPath $d.cwd) }
+  Put (Join-Path $site 'git.cmd') '@exit /b 0'; Put (Join-Path $site 'netlify.toml') "[[redirects]]`r`nfrom = `"/a`"`r`nto = `"/b`"`r`n[functions]`r`nincluded_files = [`"../**`"]`r`n"
+  ResetCalls
+  $r = Act @{ act = 'deploy'; dir = $site; siteId = 's1' }
+  $d = @(Calls | Where-Object { $_.argv[0] -eq 'deploy' })[0]
+  Check 'programs and settings in the folder stay data' { $r.ok -and @($d.near) -notcontains 'git.cmd' -and $d.toml -match 'redirects' -and $d.toml -notmatch 'included_files' }
+  Remove-Item -LiteralPath (Join-Path $site 'git.cmd'), (Join-Path $site 'netlify.toml')
+  [void](New-Item -ItemType Junction -Path (Join-Path $site 'docs') -Target (MkDir2 (Join-Path $tmp 'private')))
+  ResetCalls
+  Check 'a folder link is refused' { (Act @{ act = 'deploy'; dir = $site; siteId = 's1' }).err -eq 'link' -and @(Cmds).Count -eq 0 }
+  [IO.Directory]::Delete((Join-Path $site 'docs'))
   Check 'deploy names the site and skips build' { ($d.argv -join ' ') -match '--site s1' -and $d.argv -contains '--no-build' -and $d.argv -notcontains '--prod' }
   ResetCalls
   Check 'lowercase yes is refused' { (Act @{ act = 'deploy'; dir = $site; siteId = 's1'; prod = $true; confirm = 'yes' }).err -eq 'confirm' }
@@ -226,20 +246,39 @@ try {
   Check 'deploy before build is refused' { (Act @{ act = 'deploy'; dir = $proj; siteId = 's1' }).err -eq 'build-first' -and @(Cmds).Count -eq 0 }
   Check 'parts need a yes' { (Act @{ act = 'parts'; dir = $proj }).err -eq 'confirm' }
   Check 'parts installed' { (Act @{ act = 'parts'; dir = $proj; confirm = 'YES' }).ok -and (Test-Path -LiteralPath (Join-Path $proj 'node_modules')) }
-  Check 'build needs a yes' { (Act @{ act = 'build'; dir = $proj; siteId = 's1' }).err -eq 'confirm' }
+  Check 'build needs a yes' { (Act @{ act = 'build'; dir = $proj; siteId = 's1'; command = 'npm run build' }).err -eq 'confirm' }
   Ctl @{ buildNoOutput = $true }
-  Check 'build without output is a failure' { $b = Act @{ act = 'build'; dir = $proj; siteId = 's1'; confirm = 'YES' }; -not $b.ok -and $b.error -eq 'nooutput' }
+  Check 'build without output is a failure' { $b = Act @{ act = 'build'; dir = $proj; siteId = 's1'; command = 'npm run build'; confirm = 'YES' }; -not $b.ok -and $b.error -eq 'nooutput' }
   Ctl @{}
   ResetCalls
-  $b = Act @{ act = 'build'; dir = $proj; siteId = 's1'; confirm = 'YES' }
-  Check 'build offline for an unlinked folder, result scanned' { $b.ok -and $b.result.scan.count -eq 1 -and (@(Calls)[-1].argv -contains '--offline') }
+  $b = Act @{ act = 'build'; dir = $proj; siteId = 's1'; command = 'npm run build'; confirm = 'YES' }
+  Check 'the shown command is run in the folder, result scanned' { $b.ok -and $b.result.scan.count -eq 1 -and @(Calls)[-1].argv[0] -eq 'build' -and @(Calls)[-1].cwd -eq $proj }
   $r = Act @{ act = 'deploy'; dir = $proj; siteId = 's1' }
   $d = @(Calls | Where-Object { $_.argv[0] -eq 'deploy' })[-1]
-  Check 'built folder is what gets uploaded' { $r.ok -and $d.argv[([Array]::IndexOf($d.argv, '--dir') + 1)] -eq (Join-Path $proj 'out') -and $d.argv -contains '--no-build' }
+  Check 'built folder is what gets uploaded' { $r.ok -and (@($d.files) -join ',') -ceq 'index.html' -and $d.argv -contains '--no-build' }
   Ctl @{ buildMakesKey = $true }
-  [void](Act @{ act = 'build'; dir = $proj; siteId = 's1'; confirm = 'YES' })
+  [void](Act @{ act = 'build'; dir = $proj; siteId = 's1'; command = 'npm run build'; confirm = 'YES' })
   Ctl @{}
   Check 'key file in build output blocks' { (Act @{ act = 'deploy'; dir = $proj; siteId = 's1' }).err -eq 'keys' }
+
+  $quoted = MkDir2 (Join-Path $tmp 'quoted')
+  Put (Join-Path $quoted 'netlify.toml') "[build]`r`ncommand = `"mkdir out && echo \`"a b\`" & echo done>out\\index.html`"`r`npublish = `"out`"`r`n"
+  $b = Act @{ act = 'build'; dir = $quoted; command = 'mkdir out && echo "a b" & echo done>out\index.html'; confirm = 'YES' }
+  Check 'a command with quotes and && runs exactly as shown' { $b.ok -and $b.log -match '"a b"' -and (Test-Path -LiteralPath (Join-Path $quoted 'out\index.html')) }
+
+  # what runs and what goes up is what was shown
+  $swap = MkDir2 (Join-Path $tmp 'swap')
+  Put (Join-Path $swap 'netlify.toml') "[build]`r`ncommand = `"echo new>ran.txt`"`r`npublish = `"out`"`r`n"
+  Check 'a command that changed since it was shown is not run' { (Act @{ act = 'build'; dir = $swap; command = 'echo old'; confirm = 'YES' }).err -eq 'changed' -and -not (Test-Path -LiteralPath (Join-Path $swap 'ran.txt')) }
+  Put (Join-Path $quoted 'netlify.toml') "[build]`r`ncommand = `"echo x`"`r`npublish = `"other`"`r`n"
+  Put (Join-Path $quoted 'other\index.html')
+  ResetCalls
+  Check 'a publish folder that changed since the build is not uploaded' { (Act @{ act = 'deploy'; dir = $quoted; siteId = 's1' }).err -eq 'build-first' -and @(Cmds).Count -eq 0 }
+  Put (Join-Path $proj 'npm.cmd') "@echo planted> `"%~dp0planted.txt`""
+  ResetCalls
+  $b = Act @{ act = 'build'; dir = $proj; siteId = 's1'; command = 'npm run build'; confirm = 'YES' }
+  Check 'an npm.cmd lying in the folder does not replace npm' { $b.ok -and @(Cmds) -contains 'build' -and -not (Test-Path -LiteralPath (Join-Path $proj 'planted.txt')) }
+  Remove-Item -LiteralPath (Join-Path $proj 'npm.cmd')
 
   # --- failures are failures (review focus 3 and 4) ---
   Remove-Item -LiteralPath (Join-Path $site 'reset-password.js')
@@ -259,7 +298,7 @@ try {
 
   # a build error is not a netlify "site not found"
   Ctl @{ buildFail = 'Module not found: Error: Cannot resolve ./x (401 modules)' }
-  Check 'a build error is reported as a plain failure' { $b = Act @{ act = 'build'; dir = $proj; siteId = 's1'; confirm = 'YES' }; -not $b.ok -and $b.error -eq 'failed' }
+  Check 'a build error is reported as a plain failure' { $b = Act @{ act = 'build'; dir = $proj; siteId = 's1'; command = 'npm run build'; confirm = 'YES' }; -not $b.ok -and $b.error -eq 'failed' }
   Ctl @{}
 
   # --- practice ---
@@ -267,7 +306,7 @@ try {
   ResetCalls
   $r = Act @{ act = 'practice' }
   $d = @(Calls | Where-Object { $_.argv[0] -eq 'deploy' })[0]
-  Check 'practice creates a site and previews sample-site' { $r.ok -and @(Cmds) -contains 'sites:create' -and $d.cwd -eq (Join-Path $kit 'sample-site') -and $d.argv -notcontains '--prod' }
+  Check 'practice creates a site and previews sample-site' { $r.ok -and @(Cmds) -contains 'sites:create' -and $d.cwd.StartsWith($work) -and @($d.files) -contains 'index.html' -and $d.argv -notcontains '--prod' }
   ResetCalls
   [void](Act @{ act = 'practice' })
   Check 'practice reuses the site' { @(Cmds) -notcontains 'sites:create' }
@@ -292,7 +331,7 @@ try {
   Remove-Item -LiteralPath (Join-Path $kit 'sample-site\netlify') -Recurse -Force
   Put (Join-Path $site 'netlify\edge-functions\x.js')
   ResetCalls
-  Check 'the server refuses a deploy that would run edge code' { (Act @{ act = 'deploy'; dir = $site; siteId = 's1' }).err -eq 'folder' -and @(Cmds).Count -eq 0 }
+  Check 'the server refuses a folder with server code' { (Act @{ act = 'deploy'; dir = $site; siteId = 's1' }).err -eq 'folder' -and @(Cmds).Count -eq 0 }
   Remove-Item -LiteralPath (Join-Path $site 'netlify') -Recurse -Force
 
   # --- one job at a time ---

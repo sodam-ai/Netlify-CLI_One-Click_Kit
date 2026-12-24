@@ -15,6 +15,9 @@ $dataDir = if ($env:KIT_DATA_DIR) { $env:KIT_DATA_DIR } else { Join-Path $env:LO
 $script:task = $null
 $script:taskSeq = 0
 $script:built = @{}
+# the only folder netlify-cli is ever run in for an upload
+$stageDir = Join-Path $WorkDir 'stage'
+$script:staged = ''
 $script:lastPing = Get-Date
 $script:byeAt = $null
 $script:browser = $null
@@ -182,6 +185,7 @@ function Start-Step {
   $psi.RedirectStandardInput = $true
   $psi.RedirectStandardOutput = $true
   $psi.RedirectStandardError = $true
+  if ($step.env) { foreach ($k in $step.env.Keys) { $psi.EnvironmentVariables[$k] = $step.env[$k] } }
   $t.outStream = New-Object IO.FileStream($t.outFile, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::Read, 1)
   $t.errStream = New-Object IO.FileStream($t.errFile, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::Read, 1)
   $p = [System.Diagnostics.Process]::Start($psi)
@@ -221,6 +225,7 @@ function Stop-Task2([bool]$ok, [string]$err) {
   $t.running = $false
   $t.ok = $ok
   $t.error = $err
+  Remove-UploadStage $stageDir
   if (-not $ok) { $t.result = $null }
   if ($t.mutex) { try { $t.mutex.ReleaseMutex() } catch {}; $t.mutex.Dispose(); $t.mutex = $null }
 }
@@ -301,7 +306,7 @@ $takeDeploy = {
   $j = Get-LastJson $out
   $url = if ($t.prod) { [string]$j.url } else { [string]$j.deploy_url }
   if (-not $url) { return 'badoutput' }
-  if (-not $t.practice) { Save-Site $t.cwd ([string]$j.site_id) }
+  if (-not $t.practice) { Save-Site $t.folder ([string]$j.site_id) }
   $t.result = @{ url = $url; prod = $t.prod; siteId = [string]$j.site_id; siteName = [string]$j.site_name; logs = [string]$j.logs }
   return $null
 }
@@ -315,7 +320,7 @@ $takeCreated = {
     [IO.File]::WriteAllText((Join-Path $dataDir 'practice.json'), (ConvertTo-Json @{ siteId = $id } -Compress))
   } else {
     # remember it now: if the upload fails, the next try uses this site instead of making another
-    Save-Site $t.cwd $id
+    Save-Site $t.folder $id
   }
   $t.steps.Enqueue((New-NodeStep (Get-DeployArgs $id $t.dir $t.prod) $t.cwd $takeDeploy))
   return $null
@@ -342,15 +347,20 @@ function Invoke-Act($b) {
   function Refuse([string]$err, [int]$code = 400, $files = $null, [string]$message = '') {
     return @{ code = $code; body = @{ err = $err; files = $files; message = $message } }
   }
-  # every upload goes through this: $null, or why these files must not go up.
+  # every upload goes through this: $null, or why these files must not go up. One list is made,
+  # checked and copied, and netlify only ever sees the copy.
   # $ack = the names that were shown on the screen before the button was pressed
-  function Test-Upload([string]$publish, [string]$project, $ack, [string]$message = '') {
-    $scan = Get-UploadScan $publish -Project $project
+  function Copy-Upload([string]$publish, [string]$project, [string]$rules, $ack, [string]$message = '') {
+    $files = New-Object System.Collections.ArrayList
+    $scan = Get-UploadScan $publish -Project $project -Files $files
+    if ($scan.links.Count -gt 0) { return Refuse 'link' 400 @($scan.links) $message }
     if ($scan.count -eq 0) { return Refuse 'empty' 400 $null $message }
     if ($scan.capped) { return Refuse 'toomany' 400 $null $message }
     if ($scan.keys.Count -gt 0) { return Refuse 'keys' 400 @($scan.keys) $message }
     $new = @($scan.suspicious | Where-Object { @($ack) -notcontains $_ })
     if ($new.Count -gt 0) { return Refuse 'suspicious' 400 $new $message }
+    try { $script:staged = New-UploadStage $publish $files $rules $stageDir }
+    catch { Remove-UploadStage $stageDir; return Refuse 'copy' 400 $null $message }
     return $null
   }
   $act = [string]$b.act
@@ -439,15 +449,15 @@ function Invoke-Act($b) {
           }))
     } elseif ($act -eq 'practice') {
       $dir = Join-Path $kit 'sample-site'
-      $no = Test-Upload $dir $dir @() '연습용 폴더(sample-site)에 올리면 안 되는 파일이 있거나 비어 있어요. 원래 파일만 남기고 다시 해 주세요.'
+      if (Test-ServerCode $dir) { return Refuse 'edge' 400 $null '연습용 폴더(sample-site)에 원래 없던 실행 코드(functions)가 있어요. 그 파일을 옮긴 뒤 다시 해 주세요.' }
+      $no = Copy-Upload $dir $dir '' @() '연습용 폴더(sample-site)에 올리면 안 되는 파일이 있거나 비어 있어요. 원래 파일만 남기고 다시 해 주세요.'
       if ($no) { return $no }
-      if (Test-EdgeCode $dir) { return Refuse 'edge' 400 $null '연습용 폴더(sample-site)에 원래 없던 실행 코드(edge functions)가 있어요. 그 파일을 옮긴 뒤 다시 해 주세요.' }
-      $extra = @{ practice = $true; dir = $dir; cwd = $dir; prod = $false }
+      $extra = @{ practice = $true; folder = $dir; dir = $script:staged; cwd = $stageDir; prod = $false }
       $saved = ''
       $pf = Join-Path $dataDir 'practice.json'
       if (Test-Path -LiteralPath $pf) { try { $saved = [string](ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($pf))).siteId } catch {} }
       if ($saved -match '^[A-Za-z0-9-]+$') {
-        $steps = @((New-NodeStep (Get-DeployArgs $saved $dir $false) $dir $takeDeploy))
+        $steps = @((New-NodeStep (Get-DeployArgs $saved $script:staged $false) $stageDir $takeDeploy))
         # the remembered practice site was deleted on the web: forget it and make a new one, once
         $extra.retry = {
           param($t)
@@ -456,7 +466,7 @@ function Invoke-Act($b) {
           $t.steps.Enqueue((New-PracticeTeamStep $t.cwd))
         }
       } else {
-        $steps = @((New-PracticeTeamStep $dir))
+        $steps = @((New-PracticeTeamStep $stageDir))
       }
     } else {
       # parts / build / deploy all work on a folder the user chose: check it again, every time
@@ -469,43 +479,47 @@ function Invoke-Act($b) {
         if ([string]$b.confirm -cne 'YES') { return Refuse 'confirm' }
         $npm = Find-Tool 'npm.cmd'
         if (-not $npm) { return Refuse 'nonpm' }
-        $steps = @(@{ file = $env:ComSpec; args = ('/d /s /c ""' + $npm + '" install"'); cwd = $dir; enc = 65001; take = $null })
+        # a program lying in the folder must not stand in for npm or node
+        $steps = @(@{ file = $env:ComSpec; args = ('/d /s /c ""' + $npm + '" install"'); cwd = $dir; enc = 65001; take = $null; env = @{ NoDefaultCurrentDirectoryInExePath = '1' } })
         $extra = @{ showLog = $true }
       } elseif ($act -eq 'build') {
         if (-not $v.needsBuild) { return Refuse 'nobuild' }
         if ($v.needsParts) { return Refuse 'parts' }
         # the build command comes from the folder: run it only after a yes
         if ([string]$b.confirm -cne 'YES') { return Refuse 'confirm' }
-        # with the linked site the build also gets that site's settings; otherwise stay offline
-        $linked = Get-LinkedSiteId $dir
-        $a = if ($linked -and $linked -eq [string]$b.siteId) { @('build') } else { @('build', '--offline') }
+        # the file may have changed since the screen showed it
+        if ([string]$b.command -cne $v.buildCommand) { return Refuse 'changed' 409 }
         $script:built.Remove($dir)
-        $steps = @((New-NodeStep $a $dir {
-              param($t, $out)
-              if (-not (Test-Path -LiteralPath (Join-Path $t.pub 'index.html'))) { return 'nooutput' }
-              $script:built[$t.dir] = $true
-              $t.result = @{ publishDir = $t.pub; scan = (Get-UploadScan $t.pub -Project $t.dir) }
-              return $null
-            }))
+        # the command shown on the screen, run as it is; netlify-cli takes no part
+        $path = (Join-Path $dir 'node_modules\.bin') + ';' + $env:Path + ';' + (Split-Path -Parent (Find-Node))
+        $take = {
+          param($t, $out)
+          if (Test-ServerCode $t.dir) { return 'serverfeatures' }
+          if (-not (Test-Path -LiteralPath (Join-Path $t.pub 'index.html'))) { return 'nooutput' }
+          $script:built[$t.dir] = $t.pub
+          $t.result = @{ publishDir = $t.pub; scan = (Get-UploadScan $t.pub -Project $t.dir) }
+          return $null
+        }
+        $steps = @(@{ file = $env:ComSpec; args = ('/d /s /c "' + $v.buildCommand + '"'); cwd = $dir; enc = 65001; take = $take; env = @{ PATH = $path; NoDefaultCurrentDirectoryInExePath = '1' } })
         $extra = @{ showLog = $true; dir = $dir; pub = $v.publishDir }
       } else {
-        if ($v.needsBuild -and -not $script:built[$dir]) { return Refuse 'build-first' 409 }
+        if ($v.needsBuild -and [string]$script:built[$dir] -cne $v.publishDir) { return Refuse 'build-first' 409 }
         if (-not (Test-Path -LiteralPath $v.publishDir -PathType Container)) { return Refuse 'build-first' 409 }
-        $no = Test-Upload $v.publishDir $dir @($b.ackSecrets | Where-Object { $_ -is [string] })
-        if ($no) { return $no }
         $prod = ($b.prod -eq $true)
         if ($prod -and [string]$b.confirm -cne 'YES') { return Refuse 'confirm' }
-        $extra = @{ dir = $v.publishDir; cwd = $dir; prod = $prod }
         $siteId = [string]$b.siteId
         $newName = [string]$b.newName
         if ($siteId) {
           if ($siteId -notmatch '^[A-Za-z0-9-]+$') { return Refuse 'target' }
-          $steps = @((New-NodeStep (Get-DeployArgs $siteId $v.publishDir $prod) $dir $takeDeploy))
         } elseif ($newName) {
           if ($newName -cnotmatch '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$') { return Refuse 'name' }
           if ([string]$b.team -notmatch '^[A-Za-z0-9_-]+$') { return Refuse 'team' }
-          $steps = @((New-SiteStep $newName ([string]$b.team) $dir))
         } else { return Refuse 'target' }
+        $no = Copy-Upload $v.publishDir $dir $v.rules @($b.ackSecrets | Where-Object { $_ -is [string] })
+        if ($no) { return $no }
+        $extra = @{ folder = $dir; dir = $script:staged; cwd = $stageDir; prod = $prod }
+        if ($siteId) { $steps = @((New-NodeStep (Get-DeployArgs $siteId $script:staged $prod) $stageDir $takeDeploy)) }
+        else { $steps = @((New-SiteStep $newName ([string]$b.team) $stageDir)) }
       }
     }
   }

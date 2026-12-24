@@ -27,7 +27,7 @@ function world(label) {
   const prefix = dir('prefix'), fakebin = dir('fakebin'), nodehome = dir('nodehome');
   const cli = path.join(prefix, 'node_modules', 'netlify-cli', 'bin', 'run.js');
   const npm = ['@echo off', 'if "%1"=="-v" echo 11.0.0& exit /b 0', 'if "%1"=="config" echo %npm_config_prefix%& exit /b 0',
-    'if "%1"=="uninstall" goto :UN', 'if "%2"=="-g" if exist "%KIT_FAKE_NPMFAIL%" exit /b 1', 'if "%2"=="-g" goto :G', 'md node_modules 2>nul', 'exit /b 0', ':G',
+    'if "%1"=="uninstall" goto :UN', 'if "%1"=="run" goto :B', 'if "%2"=="-g" if exist "%KIT_FAKE_NPMFAIL%" exit /b 1', 'if "%2"=="-g" goto :G', 'md node_modules 2>nul', 'exit /b 0', ':B', '"%KIT_NODE_REAL%" "%KIT_FAKE_JS%" build', 'exit /b %errorlevel%', ':G',
     'md "%npm_config_prefix%\\node_modules\\netlify-cli\\bin" 2>nul',
     'copy /y "%KIT_FAKE_JS%" "%npm_config_prefix%\\node_modules\\netlify-cli\\bin\\run.js" >nul',
     '> "%npm_config_prefix%\\netlify.cmd" echo @"%KIT_NODE_REAL%" "%npm_config_prefix%\\node_modules\\netlify-cli\\bin\\run.js" %%*',
@@ -43,11 +43,13 @@ function world(label) {
     APPDATA: dir('appdata'), LOCALAPPDATA: dir('localappdata'), USERPROFILE: path.dirname(path.dirname(dir('profile', 'AppData', 'Local'))), npm_config_prefix: prefix,
     PATH: [fakebin, sys + '\\System32', sys, sys + '\\System32\\WindowsPowerShell\\v1.0'].join(';'),
     KIT_NODE: process.execPath, KIT_NODE_REAL: process.execPath, KIT_NETLIFY_JS: cli, KIT_BROWSER: 'none',
+    KIT_NETLIFY_CONFIG: path.join(process.env.APPDATA, 'npm', 'node_modules', 'netlify-cli', 'node_modules', '@netlify', 'config'),
     KIT_OPEN_LOG: openLog, KIT_DATA_DIR: dir('data'), KIT_NO_FRESH_PATH: '1', KIT_FAKE_LOG: callLog, KIT_FAKE_CTL: ctl,
     KIT_FAKE_JS: path.join(root, 'tests', 'dashboard', 'fake-netlify.js'), KIT_PICK: path.join(tmp, 'picked'),
     KIT_WINGET: path.join(fakebin, 'winget.cmd'), KIT_FAKE_NPMFAIL: path.join(tmp, 'npmfail'), NETLIFY_AUTH_TOKEN: '',
   };
   delete env.Path;
+  delete env.NoDefaultCurrentDirectoryInExePath; // a normal PC does not set it
   const calls = () => (fs.existsSync(callLog) ? fs.readFileSync(callLog, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : []);
   const installCli = () => put(cli, fs.readFileSync(env.KIT_FAKE_JS));
   const logIn = () => put(path.join(env.APPDATA, 'netlify', 'Config', 'config.json'),
@@ -189,9 +191,16 @@ async function main() {
   await p.click('deploy');
   check('key file is blocked', (await p.until('blocked')) && !(await p.has('preview')) && !(await p.has('publish')) && /server\.pem/.test(await p.text()));
 
-  // 6. a suspicious name is shown, but needs no extra click
+  // a link that points somewhere else on this PC is blocked like a key file
   await p.click('home'); await p.until('home');
   fs.rmSync(path.join(site, 'server.pem'));
+  fs.symlinkSync(w.dir('private'), path.join(site, 'docs'), 'junction');
+  await p.click('deploy');
+  check('a folder link is blocked', (await p.until('blocked')) && !(await p.has('preview')) && /docs/.test(await p.text()));
+  fs.rmdirSync(path.join(site, 'docs'));
+
+  // 6. a suspicious name is shown, but needs no extra click
+  await p.click('home'); await p.until('home');
   w.put(path.join(site, 'reset-password.js'));
   await p.click('deploy');
   check('suspicious name is listed on the target screen', (await p.until('target')) && /reset-password\.js/.test(await p.text()));
