@@ -249,7 +249,7 @@ function Invoke-SelfCheck {
     } else {
         $problems++
         Write-Host '  [문제] Node.js(필수 부품)가 없습니다.' -ForegroundColor Yellow
-        Write-Host '     -> https://nodejs.org 에서 LTS(숫자 20 이상) 설치 후, 시작하기.bat 다시 실행 -> [1] 설치' -ForegroundColor Gray
+        Write-Host '     -> https://nodejs.org 에서 LTS(22.13 이상) 설치 후, 시작하기.bat 다시 실행 -> [1] 설치' -ForegroundColor Gray
     }
 
     # 2) Netlify CLI
