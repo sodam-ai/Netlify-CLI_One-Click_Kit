@@ -1,7 +1,17 @@
 @echo off
 chcp 949 >nul
+REM --- Double click (no options) opens the helper window; "--classic" keeps this black window ---
+if "%~1"=="" call "%~dp0lib\open_dashboard.bat" remove
+if "%~1"=="" if not errorlevel 1 exit /b 0
 setlocal EnableDelayedExpansion
 title Netlify CLI - Safe Uninstaller (안전 제거)
+
+REM --- Used by the dashboard window. "--gui YES" removes without asking; ---
+REM --- "--gui" without YES changes nothing and ends with code 9.          ---
+set "KIT_GUI="
+REM (no parentheses here: exit /b inside them would report success to cmd /c)
+if /i "%~1"=="--gui" set "KIT_GUI=1"
+if defined KIT_GUI if not "%~2"=="YES" goto :GUI_REFUSED
 
 REM ====================================================
 REM   This file will REMOVE Netlify CLI from your PC.
@@ -21,6 +31,8 @@ set "NPM_PREFIX="
 for /f "delims=" %%i in ('call npm config get prefix 2^>nul') do set "NPM_PREFIX=%%i"
 if defined NPM_PREFIX set "PATH=!NPM_PREFIX!;!PATH!"
 
+
+if defined KIT_GUI goto :DO_REMOVE
 
 :MAIN_PROMPT
 cls
@@ -120,6 +132,7 @@ set /p CONFIRM="  Type YES to remove / 제거하려면 YES 입력: "
 if not defined CONFIRM goto :CANCELLED
 if not "!CONFIRM!"=="YES" goto :CANCELLED
 
+:DO_REMOVE
 REM Tally what we remove
 set "REMOVED_COUNT=0"
 
@@ -240,7 +253,7 @@ echo.
 echo  Tip: Restart your computer to be 100%% sure
 echo       all leftover bits are gone.
 echo.
-pause
+if not defined KIT_GUI pause
 exit /b 0
 
 
@@ -252,7 +265,7 @@ echo    1. Close ALL open Command Prompt windows.
 echo    2. Restart your computer (best option).
 echo    3. Then run UNINSTALL.bat one more time.
 echo.
-pause
+if not defined KIT_GUI pause
 exit /b 1
 
 
@@ -266,5 +279,8 @@ echo.
 echo  Netlify CLI is still on your computer.
 echo  Your files are safe.
 echo.
-pause
+if not defined KIT_GUI pause
 exit /b 0
+
+:GUI_REFUSED
+exit /b 9

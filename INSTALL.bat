@@ -1,7 +1,14 @@
 @echo off
 chcp 949 >nul
+REM --- Double click (no options) opens the helper window; "--classic" keeps this black window ---
+if "%~1"=="" call "%~dp0lib\open_dashboard.bat" install
+if "%~1"=="" if not errorlevel 1 exit /b 0
 setlocal EnableDelayedExpansion
 title Netlify CLI - One-Click Installer (원클릭 설치)
+
+REM --- Used by the dashboard window: no questions, no pauses ---
+set "KIT_GUI="
+if /i "%~1"=="--gui" set "KIT_GUI=1"
 
 REM ====================================================
 REM   Hi! This file will install Netlify CLI for you.
@@ -18,7 +25,7 @@ set "SCRIPT_DIR=%~dp0"
 set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
 cd /d "%SCRIPT_DIR%"
 
-cls
+if not defined KIT_GUI cls
 echo.
 echo ==================================================
 echo    NETLIFY CLI - ONE-CLICK INSTALLER
@@ -69,14 +76,11 @@ for /f "tokens=1,2,3 delims=." %%a in ("!NODE_NUM!") do (
     set "NODE_PATCH=%%c"
 )
 
-REM Required: 20.12.2 or higher
-if !NODE_MAJOR! GTR 20 goto :NODE_VER_OK
-if !NODE_MAJOR! LSS 20 goto :OLD_NODE
-REM Major is exactly 20
-if !NODE_MINOR! GTR 12 goto :NODE_VER_OK
-if !NODE_MINOR! LSS 12 goto :OLD_NODE
-REM Minor is exactly 12
-if !NODE_PATCH! GEQ 2 goto :NODE_VER_OK
+REM Required: 22.13.0 or higher (netlify-cli itself asks for it)
+if !NODE_MAJOR! GTR 22 goto :NODE_VER_OK
+if !NODE_MAJOR! LSS 22 goto :OLD_NODE
+REM Major is exactly 22
+if !NODE_MINOR! GEQ 13 goto :NODE_VER_OK
 goto :OLD_NODE
 
 :NODE_VER_OK
@@ -184,7 +188,7 @@ echo.
 echo  Quick tip: You can also type   netlify   in any
 echo             Command Prompt window from now on.
 echo.
-pause
+if not defined KIT_GUI pause
 exit /b 0
 
 
@@ -199,19 +203,19 @@ echo  How to fix (해결 방법):
 echo    1. Open your web browser.                        (브라우저 열기)
 echo    2. Go to: https://nodejs.org                     (이 주소로 가기)
 echo    3. Click the big green button to download.       (초록 버튼으로 다운로드)
-echo    4. Pick the "LTS" version (number 20 or higher). (LTS 20 이상 고르기)
+echo    4. Pick the "LTS" version (number 22 or higher). (LTS 22 이상 고르기)
 echo    5. Open the file you downloaded and install it.  (받은 파일 실행해 설치)
 echo    6. Close this window.                            (이 창 닫기)
 echo    7. Run INSTALL.bat again.                        (INSTALL.bat 다시 실행)
 echo.
-pause
+if not defined KIT_GUI pause
 exit /b 2
 
 :OLD_NODE
 echo.
 echo [PROBLEM] Your Node.js is TOO OLD.
 echo           You have:    !NODE_VER!
-echo           Need:        v20.12.2 or higher
+echo           Need:        v22.13.0 or higher
 echo.
 echo  How to fix:
 echo    1. Go to: https://nodejs.org
@@ -220,7 +224,7 @@ echo    3. Install it (it will replace the old one).
 echo    4. Close this window.
 echo    5. Run INSTALL.bat again.
 echo.
-pause
+if not defined KIT_GUI pause
 exit /b 2
 
 :NO_NPM
@@ -232,7 +236,7 @@ echo  How to fix:
 echo    1. Re-install Node.js from https://nodejs.org
 echo    2. Run INSTALL.bat again.
 echo.
-pause
+if not defined KIT_GUI pause
 exit /b 2
 
 :NO_PREFIX
@@ -245,7 +249,7 @@ echo    1. Open Command Prompt.
 echo    2. Type: npm config get prefix
 echo    3. If it shows an error, re-install Node.js.
 echo.
-pause
+if not defined KIT_GUI pause
 exit /b 3
 
 :INSTALL_FAILED
@@ -266,7 +270,7 @@ echo       INSTALL.bat and pick "Run as administrator" - only then.
 echo    3. Or open Command Prompt and type:
 echo         npm install -g netlify-cli --force
 echo.
-pause
+if not defined KIT_GUI pause
 exit /b 3
 
 :NOT_FOUND_AFTER
@@ -279,5 +283,5 @@ echo    1. Close this window.
 echo    2. Open a NEW window (or just restart your PC).
 echo    3. Then run RUN.bat
 echo.
-pause
+if not defined KIT_GUI pause
 exit /b 0

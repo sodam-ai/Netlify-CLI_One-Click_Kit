@@ -1,5 +1,8 @@
 @echo off
 chcp 949 >nul
+REM --- Double click (no options) opens the helper window; "--classic" keeps this black window ---
+if "%~1"=="" call "%~dp0lib\open_dashboard.bat" home
+if "%~1"=="" if not errorlevel 1 exit /b 0
 setlocal EnableDelayedExpansion
 title Netlify CLI - Easy Menu (쉬운 메뉴)
 

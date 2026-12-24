@@ -249,7 +249,7 @@ function Invoke-SelfCheck {
     } else {
         $problems++
         Write-Host '  [문제] Node.js(필수 부품)가 없습니다.' -ForegroundColor Yellow
-        Write-Host '     -> https://nodejs.org 에서 LTS(숫자 20 이상) 설치 후, 시작하기.bat 다시 실행 -> [1] 설치' -ForegroundColor Gray
+        Write-Host '     -> https://nodejs.org 에서 LTS(22.13 이상) 설치 후, 시작하기.bat 다시 실행 -> [1] 설치' -ForegroundColor Gray
     }
 
     # 2) Netlify CLI
@@ -369,7 +369,7 @@ function Use-QuickActions {
                 }
             }
             '6' {
-                Start-Process -FilePath (Join-Path $Root 'RUN.bat')
+                Start-Process -FilePath (Join-Path $Root 'RUN.bat') -ArgumentList '--classic'
                 Write-Host ''
                 Write-Host '  전체 메뉴(영어) 창을 열었습니다. 그 창에서 번호를 고르세요.' -ForegroundColor Gray
                 Write-Host '  (새 사이트 만들기: 9 / 함수·빌드 등 고급 기능)' -ForegroundColor Gray
@@ -444,7 +444,7 @@ while ($running) {
                 Write-Host '  Node.js(필수 부품)가 없으면, 창이 nodejs.org 에서 받는 방법을 안내합니다.' -ForegroundColor Yellow
                 Write-Host '  (LTS 버전을 받아 설치한 뒤, 이 창으로 돌아와 다시 [1] 설치하기 하세요.)' -ForegroundColor Yellow
             }
-            Start-Process -FilePath (Join-Path $Root 'INSTALL.bat')
+            Start-Process -FilePath (Join-Path $Root 'INSTALL.bat') -ArgumentList '--classic'
             Write-Host ''
             Write-Host '  설치가 끝나면 이 창으로 돌아와 아무 키나 누르세요. 상태를 다시 확인합니다.' -ForegroundColor Gray
             Pause-Key
@@ -464,7 +464,7 @@ while ($running) {
         '4' {
             Write-Host ''
             Write-Host '  제거 창을 엽니다. 정말 지울지 한 번 더 물어봅니다(YES 입력).' -ForegroundColor Gray
-            Start-Process -FilePath (Join-Path $Root 'UNINSTALL.bat')
+            Start-Process -FilePath (Join-Path $Root 'UNINSTALL.bat') -ArgumentList '--classic'
             Pause-Key
         }
         '5' {
