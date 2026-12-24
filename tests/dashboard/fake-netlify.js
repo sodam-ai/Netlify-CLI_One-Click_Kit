@@ -3,7 +3,16 @@ const fs = require('fs');
 const path = require('path');
 const argv = process.argv.slice(2);
 const log = process.env.KIT_FAKE_LOG;
-if (log) fs.appendFileSync(log, JSON.stringify({ argv, cwd: process.cwd() }) + '\n');
+const list = (d, base = '') => fs.readdirSync(d, { withFileTypes: true })
+  .flatMap((e) => (e.isDirectory() ? list(path.join(d, e.name), base + e.name + '/') : [base + e.name]));
+const seen = { argv, cwd: process.cwd() };
+if (argv[0] === 'deploy') {
+  // what the real tool would be able to see and upload
+  seen.files = list(argv[argv.indexOf('--dir') + 1]).sort();
+  seen.near = fs.readdirSync('.').sort();
+  seen.toml = fs.readFileSync('netlify.toml', 'utf8');
+}
+if (log) fs.appendFileSync(log, JSON.stringify(seen) + '\n');
 let ctl = {};
 try { ctl = JSON.parse(fs.readFileSync(process.env.KIT_FAKE_CTL, 'utf8').replace(/^\uFEFF/, '')); } catch (e) {}
 const out = (o) => console.log(JSON.stringify(o, null, 2));

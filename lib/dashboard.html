@@ -158,6 +158,10 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
     notfound: '사이트를 찾을 수 없어요. 처음 화면에서 다시 해 주세요.',
     badoutput: 'Netlify 의 답을 읽지 못했어요. 다시 시도해 주세요.',
     nooutput: '만들기(빌드)는 끝났지만 올릴 완성본(index.html)이 없어요.',
+    serverfeatures: '만들기(빌드) 결과에 서버 기능이 있어 도우미 창으로는 올릴 수 없어요. 믿을 수 있는 폴더라면 [고급 메뉴]에서 올려 주세요.',
+    changed: '설정 파일이 바뀌어 화면에 보인 명령과 달라졌어요. 폴더를 다시 골라 확인해 주세요.',
+    link: '다른 곳을 가리키는 바로가기가 생겼어요. 폴더 밖으로 옮긴 뒤 다시 골라 주세요.',
+    copy: '올릴 파일을 복사하지 못했어요. 파일을 쓰는 프로그램을 닫거나, 경로가 너무 긴 파일이 없는지 확인해 주세요.',
     noteam: 'Netlify 계정에서 팀을 찾지 못했어요.',
     leftover: '일부가 지워지지 않았어요. 다른 검은 창을 모두 닫고 다시 시도해 주세요.',
     nonpm: 'npm 이 없어요. Node.js 를 다시 설치해 주세요.',
@@ -337,7 +341,6 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
       h('div', { class: 'card' },
         found.needsParts ? h('p', null, '부품 설치: ', h('code', null, 'npm install')) : null,
         h('p', { class: 'path' }, '빌드 명령: ', h('code', null, found.buildCommand))),
-      found.linked ? h('p', { class: 'small' }, '이 폴더가 내 Netlify 사이트에 연결돼 있으면 그 사이트의 설정값(환경 변수)도 함께 쓰일 수 있어요.') : null,
       button('run-build', '실행하고 계속', function () { run(function () { return build(found); }, again(found.dir)); }, 'pri big'),
       button('other', '다른 폴더 고르기', function () { run(chooseFolder); }, 'big')
     ]);
@@ -349,12 +352,13 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
       await job({ act: 'parts', dir: found.dir, confirm: 'YES' }, partsLog);
     }
     var buildLog = working('완성본을 만드는 중입니다', '고른 프로젝트를 빌드하고 있어요.');
-    var made = await job({ act: 'build', dir: found.dir, siteId: found.linked || '', confirm: 'YES' }, buildLog);
+    var made = await job({ act: 'build', dir: found.dir, command: found.buildCommand, confirm: 'YES' }, buildLog);
     return checkFiles(found, made.scan);
   }
 
   async function checkFiles(found, scan) {
     if (!scan) throw { code: 'empty' };
+    if (scan.links.length) return blocked(found.dir, '다른 곳을 가리키는 바로가기 폴더(파일)가 들어 있어 올릴 수 없어요. 내 PC의 다른 파일이 함께 올라갈 수 있어요. 폴더 밖으로 옮긴 뒤 다시 골라 주세요.', [], scan.links);
     if (scan.keys.length) return blocked(found.dir, '비밀 열쇠 파일이 들어 있어 올릴 수 없어요. 이 파일을 폴더 밖으로 옮긴 뒤 다시 골라 주세요.', [], scan.keys);
     if (scan.capped) throw { code: 'toomany' };
     if (!scan.count) throw { code: 'empty' };
