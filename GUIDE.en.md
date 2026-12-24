@@ -149,14 +149,14 @@ No website of your own yet? Fine.
 ## 9. Prepare your site · deploy your folder
 
 1. Press **[내 사이트 올리기]** (Publish my site) and pick your **website folder** (the one with index.html).
-2. If the project needs a build, the window **installs its parts and builds it** for you.
+2. If the project needs a build, a **screen showing what will run** appears. Press **[실행하고 계속]** (Run and continue) and it installs the parts and builds for you.
    - ⚠️ This runs the install and build commands that the project contains. Only pick folders **you made or trust**.
 3. The destination is already chosen (a new site with an automatic name, or the site this folder went to before). Change it only if you want to.
 4. Press one button.
    - **[미리보기로 올리기]** (Preview) — your real site stays; only a temporary address is made. Anyone who knows it may be able to open it, depending on account settings.
    - **[진짜 공개 — site name]** (Publish) — the public address changes at once. **It starts as soon as you press it**, so check the name first.
 
-**Safety:** a whole drive, your user folder, Desktop/Documents/Downloads and the kit folder cannot be uploaded. Key files (`.pem` `.key` `.pfx` `.p12` `.ppk` `id_rsa` and the like) block the upload, files with password/secret in their names are pointed out, and unbuilt projects that would show a blank page are blocked. **Still check the file list yourself**: passwords written inside files are not detected.
+**Safety:** a whole drive, your user folder, Desktop/Documents/Downloads and the kit folder cannot be uploaded. Key files (`.pem` `.key` `.pfx` `.p12` `.ppk` `id_rsa` and the like) block the upload, files with password/secret in their names are pointed out, and unbuilt projects that would show a blank page are blocked. So are folders with edge functions (code that runs on your PC while uploading) and no build command. **Still check the file list yourself**: passwords written inside files are not detected.
 
 ---
 

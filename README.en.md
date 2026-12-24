@@ -57,7 +57,7 @@ Double-click `시작하기.bat` ("Start here") and a **helper window** opens.
 | Practice upload | Uploads the one-page sample in the kit as a preview |
 | Publish my site | Choose a folder, then press **preview** or **real publish** |
 | Safety check before upload | Blocks whole personal folders, secret key files, empty folders, and more |
-| Automatic build | If `netlify.toml` has a build command, installs the project's packages and builds |
+| Build for you | If `netlify.toml` has a build command, shows what will run, then installs the project's packages and builds after you press the button |
 | My site list | Shows the sites in your account and opens them |
 | Diagnosis | Checks Node.js, the Netlify tool, login, and internet connection at once |
 | Removal | Removes the installed Netlify tool and login information |
@@ -219,7 +219,7 @@ Put a `netlify.toml` at the top of your website folder and the helper will also 
 ### 10.1 Publish your website
 
 1. Click **[내 사이트 올리기]** (Publish my site).
-2. In the "Browse for folder" window, choose the folder **that contains `index.html`**. If you cannot see the window, check the taskbar. If the folder has a build command in `netlify.toml`, package installation and the build **start right away without asking**.
+2. In the "Browse for folder" window, choose the folder **that contains `index.html`**. If you cannot see the window, check the taskbar. If the folder has a build command in `netlify.toml`, a **confirmation screen showing what will run** appears first. Package installation and the build start only after you press **[실행하고 계속]** (Run and continue).
 3. On "어디에 올릴까요?" (Where to publish?), check the folder and file count.
 4. Choose the destination. For a new site, an address name is pre-filled; you can change it using lowercase letters, numbers, and `-`.
 5. Click **[미리보기로 올리기]** (Upload as preview) first and check the result.
@@ -244,10 +244,12 @@ Put a `netlify.toml` at the top of your website folder and the helper will also 
 | Secret key files (`.pem` `.key` `.pfx` `.p12` `.ppk` `id_rsa`, etc.) | Risk of leaking | Move those files out of the folder |
 | A folder with a file that cannot be read | It cannot be checked | Close the program using that file, or choose another folder |
 | 0 files, or more than 20,000 | Cannot upload | Choose a folder with website files only |
+| A folder with edge functions (parent folders included) and no build command | Just uploading runs that code on your PC | If you trust the folder, use the **advanced menu** |
 | Complex `netlify.toml` (`base`, context-specific `publish`, etc.) | Could upload the wrong thing | Use the **advanced menu** |
 
-- Files with `password` or `secret` in their names only trigger a **warning**. If uploaded, others can see them, so check first.
-- The `node_modules` folder and files starting with a dot (such as `.env`, except `.well-known`) are not uploaded.
+- Files with `password` or `secret` in their names only trigger a **warning**. If uploaded, others can see them, so check first. If such a file appears after the list was shown, publishing stops and tells you again.
+- Files starting with a dot (such as `.env`, except `.well-known`) are not uploaded.
+- A `node_modules` folder is left out **only when the Netlify tool treats the folder you chose as the top of the project**. Inside a finished-build folder, or when a parent folder has a `package.json`, it can be uploaded, so in those cases the safety check looks inside it too.
 - These checks **cannot find every secret.** Look through your files yourself before uploading.
 
 ### 10.3 Other buttons
@@ -463,7 +465,8 @@ flowchart TD
   C -->|"No"| D["Explains why and stops"]
   D --> B
   C -->|"Yes"| E{"Build command present?"}
-  E -->|"Yes"| F["Install packages and build"]
+  E -->|"Yes"| K["Check what will run, then press"]
+  K --> F["Install packages and build"]
   E -->|"No"| G["Choose the destination site"]
   F --> G
   G --> H["Upload as preview"]
@@ -474,7 +477,7 @@ flowchart TD
 | Step | Explanation |
 |---|---|
 | 1 | The chosen folder is checked with the rules in [10.2](#102-when-the-helper-blocks-an-upload) |
-| 2 | If `netlify.toml` has a build command, finished files are built first. Secret key files and file count are checked again in the built output |
+| 2 | If `netlify.toml` has a build command, the command is shown and, after your confirmation, finished files are built. Secret key files and file count are checked again in the built output |
 | 3 | Create a new site or choose an existing one |
 | 4 | Previewing before real publish is recommended. You can also publish for real right away |
 
@@ -738,7 +741,7 @@ This kit is provided **AS IS** without any warranty. Deploy results, charges, da
 
 The figures in sections 16 to 18 are written in **Mermaid**.
 
-- **Checked environment:** all four figures were confirmed to draw with Mermaid 11.17.2 in Microsoft Edge on Windows (2026-12-25). They have not yet been checked on the GitHub page or in other editors.
+- **Checked environment:** all four figures were confirmed to draw with Mermaid 11.17.2 in Microsoft Edge on Windows, and on the GitHub page (2026-12-25). They have not yet been checked in other editors.
 
 - GitHub [officially supports](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams) Mermaid inside Markdown.
 - Some editors and viewers show the raw text, such as `flowchart TD`. In that case, view it on the GitHub page or use an editor that supports Mermaid.
