@@ -26,6 +26,7 @@ $fakebin = MkDir2 (Join-Path $tmp 'fakebin')
 $appdata = MkDir2 (Join-Path $tmp 'appdata')
 $local = MkDir2 (Join-Path $tmp 'localappdata')
 $prof = MkDir2 (Join-Path $tmp 'profile')
+[void](MkDir2 (Join-Path $prof 'AppData\Local'))  # without it Windows PowerShell writes its cache into the current folder
 $data = MkDir2 (Join-Path $tmp 'data')
 $cli = Join-Path $prefix 'node_modules\netlify-cli\bin\run.js'
 $callLog = Join-Path $tmp 'calls.log'
@@ -134,6 +135,8 @@ try {
   Check 'unknown act' { (Act @{ act = 'format' }).code -eq 400 }
   Check 'file url is refused' { (Req 'POST' '/api/open' @{ kind = 'url'; url = 'file:///C:/Windows/notepad.exe' }).code -eq 400 }
   Check 'http url is refused' { (Req 'POST' '/api/open' @{ kind = 'url'; url = 'http://example.com' }).code -eq 400 }
+  Check 'a server on this PC can be opened' { (Req 'POST' '/api/open' @{ kind = 'url'; url = 'http://localhost:8888' }).code -eq 200 }
+  Check 'a look-alike of localhost is refused' { (Req 'POST' '/api/open' @{ kind = 'url'; url = 'http://localhost.example.com:80' }).code -eq 400 -and (Req 'POST' '/api/open' @{ kind = 'url'; url = 'http://localhost:80@example.com' }).code -eq 400 }
   Check 'advanced menu opens RUN.bat --classic' { (Req 'POST' '/api/open' @{ kind = 'advanced' }).code -eq 200 -and (Get-Content -LiteralPath $openLog -Raw -Encoding UTF8) -match 'RUN\.bat.*--classic' }
 
   # --- info before install ---
@@ -175,6 +178,121 @@ try {
   Check 'sites list mapped' { @($r.result).Count -eq 1 -and $r.result[0].id -eq 's1' -and $r.result[0].url -eq 'https://my-site.netlify.app' }
   Check 'sites list hides account data' { (ConvertTo-Json -InputObject $r.raw -Depth 6) -notmatch 'example\.com' }
   Check 'teams list' { (Act @{ act = 'teams' }).result[0].slug -eq 'team1' }
+
+  # --- looking after a site that exists ---
+  ResetCalls
+  $r = Act @{ act = 'site-env'; siteId = 's1' }
+  Check 'env list gives names only' { $r.ok -and (@($r.result.names) -join ',') -eq 'API_KEY,MODE' -and (ConvertTo-Json -InputObject $r.raw -Depth 6) -notmatch 'hidden-value' }
+  $c = @(Calls)[-1]
+  Check 'site commands run in the kit''s own folder and name the site' { $c.cwd.StartsWith($work) -and $c.site -eq 's1' -and ($c.argv -join ' ') -eq 'env:list --json' }
+  ResetCalls
+  Check 'env change needs a yes' { (Act @{ act = 'site-env-set'; siteId = 's1'; key = 'TOKEN'; value = 'v' }).err -eq 'confirm' }
+  Check 'bad env name refused' { (Act @{ act = 'site-env-set'; siteId = 's1'; key = 'A B'; value = 'v'; confirm = 'YES' }).err -eq 'envkey' }
+  Check 'empty env value refused' { (Act @{ act = 'site-env-set'; siteId = 's1'; key = 'A'; value = ''; confirm = 'YES' }).err -eq 'envvalue' -and @(Cmds).Count -eq 0 }
+  $r = Act @{ act = 'site-env-set'; siteId = 's1'; key = 'TOKEN'; value = '-x "y" & z %PATH%'; confirm = 'YES' }
+  Check 'env set passes the value whole, as a value' { $r.ok -and (@(Calls)[-1].argv -join '|') -ceq 'env:set|--force|--|TOKEN|-x "y" & z %PATH%' -and @(Calls)[-1].site -eq 's1' }
+  Check 'env value never comes back to the screen' { (ConvertTo-Json -InputObject $r.raw -Depth 6) -notmatch 'PATH' }
+  $r = Act @{ act = 'site-env-unset'; siteId = 's1'; key = 'TOKEN'; confirm = 'YES' }
+  Check 'env unset' { $r.ok -and (@(Calls)[-1].argv -join '|') -ceq 'env:unset|TOKEN|--force' -and @(Calls)[-1].site -eq 's1' }
+  $r = Act @{ act = 'site-deploys'; siteId = 's1' }
+  Check 'deploy history' { $r.ok -and @($r.result.items)[0].state -eq 'ready' -and @(Calls)[-1].argv[3] -match '"site_id":"s1"' }
+  $r = Act @{ act = 'site-functions'; siteId = 's1' }
+  Check 'function names' { $r.ok -and (@($r.result.names) -join ',') -eq 'bye,hello' }
+  $r = Act @{ act = 'site-logs'; siteId = 's1'; since = '24h' }
+  Check 'logs come back without e-mail addresses' { $r.ok -and $r.result.text -match 'hello from function' -and $r.result.text -notmatch 'example\.com' }
+  Check 'bad log range refused' { (Act @{ act = 'site-logs'; siteId = 's1'; since = '1y' }).err -eq 'since' }
+  Check 'bad site id refused' { (Act @{ act = 'site-env'; siteId = 's1 --force' }).err -eq 'target' }
+  $r = Act @{ act = 'site-create'; newName = 'empty-one'; team = 'team1' }
+  Check 'an empty site can be made' { $r.ok -and $r.result.id -eq 'new-empty-one' -and @(Calls)[-1].argv -contains '--disable-linking' }
+
+  # --- uploading projects with server features ---
+  $plain = MkDir2 (Join-Path $tmp 'plainfn')
+  Put (Join-Path $plain 'index.html'); Put (Join-Path $plain 'netlify\functions\a.js')
+  ResetCalls
+  $r = Act @{ act = 'deploy'; dir = $plain; siteId = 's1' }
+  $d = @(Calls | Where-Object { $_.argv[0] -eq 'deploy' })[0]
+  Check 'plain functions go up with the copy, from the kit''s folder' { $r.ok -and $d.cwd.StartsWith($work) -and (@($d.functions) -join ',') -ceq 'a.js' -and (@($d.files) -join ',') -ceq 'index.html' }
+  $full = MkDir2 (Join-Path $tmp 'fullproj')
+  Put (Join-Path $full 'index.html'); Put (Join-Path $full 'package.json') '{}'; Put (Join-Path $full 'netlify\functions\a.js')
+  $i = (Req 'POST' '/api/inspect' @{ dir = $full }).json
+  Check 'inspect says netlify has to run in this project' { $i.ok -and $i.mode -eq 'full' -and $i.scan.count -ge 2 }
+  ResetCalls
+  Check 'it is not run without the trust answer' { (Act @{ act = 'deploy'; dir = $full; siteId = 's1' }).err -eq 'trust' -and @(Cmds).Count -eq 0 }
+  Check 'publishing still needs its own yes' { (Act @{ act = 'deploy'; dir = $full; siteId = 's1'; trust = 'YES'; prod = $true }).err -eq 'confirm' }
+  $r = Act @{ act = 'deploy'; dir = $full; siteId = 's1'; trust = 'YES' }
+  $d = @(Calls | Where-Object { $_.argv[0] -eq 'deploy' })[0]
+  # without a .git, netlify would take the topmost folder with a package.json (often the home folder)
+  Check 'netlify''s own upload names the chosen folder as the project' { $r.ok -and $d.cwd -eq $tmp -and ($d.argv -join '|').Contains("--cwd|$full") -and $d.argv -contains '--dir' }
+  $shown = @($d.argv)[[array]::IndexOf(@($d.argv), '--dir') + 1]
+  Check 'function sources and package.json never become pages' { (@($d.files) -join ',') -ceq 'index.html' -and $shown -ne $full -and $d.argv -contains '--functions' }
+  Check 'no build command: nothing is built or guessed' { $d.argv -contains '--no-build' }
+  [void](MkDir2 (Join-Path $full '.git'))
+  ResetCalls
+  $r = Act @{ act = 'deploy'; dir = $full; siteId = 's1'; trust = 'YES' }
+  Check 'a repository of its own is run in as netlify normally does' { $r.ok -and @(Calls)[-1].cwd -eq $full -and @(Calls)[-1].argv -notcontains '--cwd' }
+  Remove-Item -LiteralPath (Join-Path $full '.git') -Recurse -Force
+  Put (Join-Path $full 'netlify.toml') "[functions]`r`ndirectory = `"netlify/functions`"`r`n"
+  ResetCalls
+  $r = Act @{ act = 'deploy'; dir = $full; siteId = 's1'; trust = 'YES' }
+  $d = @(Calls)[-1]
+  Check 'netlify.toml is left to say where functions are' { $r.ok -and $d.argv -notcontains '--functions' -and (@($d.files) -join ',') -ceq 'index.html' }
+  Put (Join-Path $full 'netlify.toml') "[build]`r`ncommand = `"npm run build`"`r`npublish = `".`"`r`n"
+  ResetCalls
+  Check 'a build beside server code is not uploaded' { (Act @{ act = 'deploy'; dir = $full; siteId = 's1'; trust = 'YES' }).err -eq 'folder' -and @(Cmds).Count -eq 0 }
+  Put (Join-Path $full 'netlify.toml') "[build]`r`ncommand = `"npm run build`"`r`npublish = `"out`"`r`n"
+  Put (Join-Path $full 'out\index.html')
+  ResetCalls
+  $r = Act @{ act = 'deploy'; dir = $full; siteId = 's1'; trust = 'YES' }
+  Check 'a build command is run by netlify' { $r.ok -and @(Calls)[-1].argv -notcontains '--no-build' -and @(Calls)[-1].argv -notcontains '--dir' }
+  Remove-Item -LiteralPath (Join-Path $full 'out') -Recurse -Force
+  Remove-Item -LiteralPath (Join-Path $full 'netlify.toml')
+  Put (Join-Path $full 'server.pem')
+  ResetCalls
+  Check 'a key file still blocks it' { (Act @{ act = 'deploy'; dir = $full; siteId = 's1'; trust = 'YES' }).err -eq 'keys' -and @(Cmds).Count -eq 0 }
+  Remove-Item -LiteralPath (Join-Path $full 'server.pem')
+
+  # --- running on this PC ---
+  $dev = MkDir2 (Join-Path $tmp 'devsite')
+  Put (Join-Path $dev 'index.html')
+  $li = (Req 'POST' '/api/local-inspect' @{ dir = $dev }).json
+  Check 'a plain page can be previewed but not built' { $li.ok -and @($li.kinds) -contains 'dev' -and @($li.kinds) -notcontains 'build' }
+  Check 'the kit folder is never run in' { -not (Req 'POST' '/api/local-inspect' @{ dir = $kit }).json.ok }
+  ResetCalls
+  Check 'running needs a yes' { (Req 'POST' '/api/local-start' @{ kind = 'dev'; dir = $dev }).json.err -eq 'confirm' -and @(Cmds).Count -eq 0 }
+  Check 'start' { (Req 'POST' '/api/local-start' @{ kind = 'dev'; dir = $dev; confirm = 'YES' }).code -eq 200 }
+  $st = $null
+  for ($n = 0; $n -lt 100; $n++) { Start-Sleep -Milliseconds 100; $st = (Req 'GET' '/api/local').json; if ($st.url) { break } }
+  Check 'running with an address' { $st.running -and $st.url -eq 'http://localhost:8888' }
+  $c = @(Calls)[-1]
+  Check 'it runs for the chosen folder, offline and without opening a browser' { ($c.argv -join '|').Contains("--cwd|$dev") -and $c.argv -contains '--offline' -and $c.argv -contains '--no-open' -and $c.argv -contains '--dir' }
+  [void](Req 'POST' '/api/local-stop')
+  $proj2 = MkDir2 (Join-Path $tmp 'ready-page')
+  Put (Join-Path $proj2 'public\index.html')
+  Put (Join-Path $proj2 'package.json') '{"name":"p","private":true}'
+  Put (Join-Path $proj2 'netlify.toml') "[build]`npublish = `"public`""
+  foreach ($case in @(@{ name = 'a finished page with no run command is served as it is'; script = ''; dir = $true },
+                      @{ name = 'a project with its own run command is left to netlify'; script = ',"scripts":{"dev":"x"}'; dir = $false })) {
+    Put (Join-Path $proj2 'package.json') ('{"name":"p","private":true' + $case.script + '}')
+    ResetCalls
+    [void](Req 'POST' '/api/local-start' @{ kind = 'dev'; dir = $proj2; confirm = 'YES' })
+    for ($n = 0; $n -lt 100 -and -not @(Calls).Count; $n++) { Start-Sleep -Milliseconds 100 }
+    $a = @(Calls)[-1].argv -join '|'
+    Check $case.name { if ($case.dir) { $a.Contains("--dir|$proj2\public|--framework|#static") } else { -not $a.Contains('--dir') } }
+    [void](Req 'POST' '/api/local-stop')
+  }
+  [void](Req 'POST' '/api/local-start' @{ kind = 'dev'; dir = $dev; confirm = 'YES' })
+  for ($n = 0; $n -lt 100; $n++) { Start-Sleep -Milliseconds 100; $st = (Req 'GET' '/api/local').json; if ($st.url) { break } }
+  Check 'a second run is refused' { (Req 'POST' '/api/local-start' @{ kind = 'dev'; dir = $dev; confirm = 'YES' }).json.err -eq 'busy' }
+  Check 'other jobs still work meanwhile' { (Act @{ act = 'sites' }).ok }
+  $childId = if ($st.log -match 'child (\d+)') { [int]$matches[1] } else { 0 }
+  Check 'the child of the server is alive' { $childId -and (Get-Process -Id $childId -ErrorAction SilentlyContinue) }
+  $st = (Req 'POST' '/api/local-stop').json
+  Start-Sleep -Milliseconds 800
+  Check 'stop ends the server and its child' { -not $st.running -and $st.stopped -and -not (Get-Process -Id $childId -ErrorAction SilentlyContinue) }
+  Check 'the log stays on screen after stopping' { (Req 'GET' '/api/local').json.log -match 'ready' }
+  [void](Req 'POST' '/api/local-start' @{ kind = 'dev'; dir = $dev; confirm = 'YES' })
+  for ($n = 0; $n -lt 100; $n++) { Start-Sleep -Milliseconds 100; $st = (Req 'GET' '/api/local').json; if ($st.url) { break } }
+  $script:leftChild = if ($st.log -match 'child (\d+)') { [int]$matches[1] } else { 0 }
 
   # --- deploy: folder, secrets, confirm (review focus 2) ---
   $site = MkDir2 (Join-Path $tmp '내 사이트 & (v1) % ^')
@@ -331,7 +449,7 @@ try {
   Remove-Item -LiteralPath (Join-Path $kit 'sample-site\netlify') -Recurse -Force
   Put (Join-Path $site 'netlify\edge-functions\x.js')
   ResetCalls
-  Check 'the server refuses a folder with server code' { (Act @{ act = 'deploy'; dir = $site; siteId = 's1' }).err -eq 'folder' -and @(Cmds).Count -eq 0 }
+  Check 'edge code is never uploaded without the trust answer' { (Act @{ act = 'deploy'; dir = $site; siteId = 's1' }).err -eq 'trust' -and @(Cmds).Count -eq 0 }
   Remove-Item -LiteralPath (Join-Path $site 'netlify') -Recurse -Force
 
   # --- one job at a time ---
@@ -361,6 +479,27 @@ try {
 
   [void](Req 'POST' '/api/quit')
   Check 'quit ends the server' { $proc.WaitForExit(8000) }
+  Start-Sleep -Milliseconds 500
+  Check 'closing the helper also ends a running server' { $script:leftChild -and -not (Get-Process -Id $script:leftChild -ErrorAction SilentlyContinue) }
+
+  # a build that never ends is stopped by closing the window
+  # the removal checks above took the tool away
+  [void](MkDir2 (Split-Path -Parent $cli)); Copy-Item -LiteralPath $env:KIT_FAKE_JS -Destination $cli -Force
+  $endless = MkDir2 (Join-Path $tmp 'endless')
+  Put (Join-Path $endless 'wait.js') "require('fs').writeFileSync('pid.txt', String(process.pid)); setInterval(() => {}, 1000);"
+  Put (Join-Path $endless 'netlify.toml') "[build]`r`ncommand = '`"$node`" wait.js'`r`npublish = `"out`"`r`n"
+  $work2 = MkDir2 (Join-Path $tmp 'work2')
+  $args2 = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $kit 'lib\dash_server.ps1') + '" -Screen home -WorkDir "' + $work2 + '"'
+  $proc = Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $args2 -PassThru -WindowStyle Hidden
+  for ($i = 0; $i -lt 200 -and -not (Test-Path -LiteralPath (Join-Path $work2 'ready')); $i++) { Start-Sleep -Milliseconds 100 }
+  $script:port, $script:token = (Get-Content -LiteralPath (Join-Path $work2 'ready')) -split ' '
+  [void](Req 'POST' '/api/run' @{ act = 'build'; dir = $endless; siteId = 's1'; command = "`"$node`" wait.js"; confirm = 'YES' })
+  $pidFile = Join-Path $endless 'pid.txt'
+  for ($i = 0; $i -lt 100 -and -not (Test-Path -LiteralPath $pidFile); $i++) { Start-Sleep -Milliseconds 100 }
+  $endlessPid = if (Test-Path -LiteralPath $pidFile) { [int][IO.File]::ReadAllText($pidFile) } else { 0 }
+  [void](Req 'POST' '/api/bye')
+  Check 'closing the window ends a build that never finishes' { $endlessPid -and $proc.WaitForExit(20000) -and -not (Get-Process -Id $endlessPid -ErrorAction SilentlyContinue) }
+  if ($endlessPid) { Stop-Process -Id $endlessPid -Force -ErrorAction SilentlyContinue }
 } finally {
   if ($proc -and -not $proc.HasExited) { $proc.Kill() }
   foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }

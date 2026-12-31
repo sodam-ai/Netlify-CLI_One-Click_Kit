@@ -48,7 +48,7 @@ li,b{overflow-wrap:anywhere}
 .pick{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;cursor:pointer}
 .pick input{margin-top:6px}
 .pick span{min-width:0}
-input[type=text],select{width:100%;min-height:42px;padding:6px 12px;border:1px solid var(--line2);border-radius:10px;background:#fff}
+input[type=text],input[type=password],select{width:100%;min-height:42px;padding:6px 12px;border:1px solid var(--line2);border-radius:10px;background:#fff}
 pre{margin:8px 0 0;max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;background:#0E1A38;color:#DCE5FF;border-radius:10px;padding:12px}
 summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
 .bar{height:8px;border-radius:4px;background:#DCE3F5;overflow:hidden}
@@ -158,7 +158,6 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
     notfound: '사이트를 찾을 수 없어요. 처음 화면에서 다시 해 주세요.',
     badoutput: 'Netlify 의 답을 읽지 못했어요. 다시 시도해 주세요.',
     nooutput: '만들기(빌드)는 끝났지만 올릴 완성본(index.html)이 없어요.',
-    serverfeatures: '만들기(빌드) 결과에 서버 기능이 있어 도우미 창으로는 올릴 수 없어요. 믿을 수 있는 폴더라면 [고급 메뉴]에서 올려 주세요.',
     changed: '설정 파일이 바뀌어 화면에 보인 명령과 달라졌어요. 폴더를 다시 골라 확인해 주세요.',
     link: '다른 곳을 가리키는 바로가기가 생겼어요. 폴더 밖으로 옮긴 뒤 다시 골라 주세요.',
     copy: '올릴 파일을 복사하지 못했어요. 파일을 쓰는 프로그램을 닫거나, 경로가 너무 긴 파일이 없는지 확인해 주세요.',
@@ -276,6 +275,7 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
     flow++;
     info = await api('/api/info');
     if (!info.node.ok) return nodeScreen();
+    var local = await api('/api/local');
     var name = sessionName || info.login.name;
     var chips = h('div', { class: 'chips' },
       h('span', { class: 'chip ok' }, 'Node.js 준비됨'),
@@ -295,7 +295,8 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
     }
 
     var tiles = [];
-    if (info.cli.found && loggedIn()) tiles.push(button('sites', '내 사이트 목록', function () { run(sites); }));
+    if (info.cli.found && loggedIn()) tiles.push(button('sites', '내 사이트 관리', function () { run(sites); }));
+    if (info.cli.found) tiles.push(button('local', local.running ? '실행 중인 서버 보기' : '내 컴퓨터에서 실행', function () { run(localStart); }, local.running ? 'pri' : ''));
     tiles.push(
       button('update', '설치 · 업데이트', function () { run(async function () { await install(); await home(); }); }),
       button('diag', '문제 진단', function () { run(diagnose); }),
@@ -304,6 +305,7 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
       button('remove', '지우기', function () { run(removeScreen); })
     );
     if (loggedIn()) {
+      tiles.push(button('account', '다른 계정으로', function () { run(switchAccount); }));
       tiles.push(button('logout', '로그아웃', function () {
         run(async function () {
           working('로그아웃하는 중입니다');
@@ -328,6 +330,7 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
     working('폴더를 확인하는 중입니다');
     var found = await api('/api/inspect', { dir: dir });
     if (!found.ok) return blocked(dir, found.message, found.suggest);
+    if (found.mode === 'full') return confirmFull(found);
     if (found.needsBuild) return confirmBuild(found);
     return checkFiles(found, found.scan);
   }
@@ -353,6 +356,8 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
     }
     var buildLog = working('완성본을 만드는 중입니다', '고른 프로젝트를 빌드하고 있어요.');
     var made = await job({ act: 'build', dir: found.dir, command: found.buildCommand, confirm: 'YES' }, buildLog);
+    // the build made server code: this now goes up netlify's own way, after the trust question
+    if (made.full) return useFolder(found.dir);
     return checkFiles(found, made.scan);
   }
 
@@ -413,6 +418,7 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
     }
     function send(prod) {
       var body = { act: 'deploy', dir: found.dir, prod: prod, confirm: 'YES', ackSecrets: scan.suspicious };
+      if (found.mode === 'full') body.trust = 'YES';
       if (chosen) body.siteId = chosen;
       else {
         if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(newName.value)) {
@@ -445,6 +451,8 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
         h('p', null, '파일 ' + scan.count + '개 · ' + size(scan.bytes)),
         h('details', null, h('summary', null, '파일 이름 보기'), h('ul', null, scan.sample.map(function (f) { return h('li', null, f); })))),
       found.message ? h('div', { class: 'note warn' }, found.message) : null,
+      found.mode === 'full' ? h('div', { class: 'note warn' }, 'Netlify 가 이 폴더에서 직접 빌드하고 올려요. 빌드로 새로 생기는 파일은 미리 검사할 수 없어요.') : null,
+      found.functions ? h('p', { class: 'small' }, '서버 기능(functions)도 함께 올라가요.') : null,
       (found.suggest || []).map(function (s) { return button('suggest', '이 폴더로 올리기: ' + s, again(s)); }),
       scan.suspicious.length ? h('div', { class: 'note warn' }, '비밀이 담겼을 수 있는 이름의 파일이 있어요. 올리면 남이 볼 수 있어요: ' + scan.suspicious.join(', ')) : null,
       h('div', { class: 'card' }, choices),
@@ -457,8 +465,8 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
   }
 
   async function deploy(body, dir, prod) {
-    working(prod ? '진짜로 공개하는 중입니다' : '올리는 중입니다', '파일이 많으면 조금 걸려요.');
-    result(await job(body), dir, false, body.ackSecrets);
+    var log = working(prod ? '진짜로 공개하는 중입니다' : '올리는 중입니다', '파일이 많으면 조금 걸려요.');
+    result(await job(body, log), dir, false, body.ackSecrets, body.trust);
   }
 
   async function practice() {
@@ -466,7 +474,7 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
     result(await job({ act: 'practice' }), null, true);
   }
 
-  function result(r, dir, isPractice, seen) {
+  function result(r, dir, isPractice, seen, trust) {
     var copy = button('copy', '주소 복사', function () {
       navigator.clipboard.writeText(r.url).then(function () { copy.textContent = '복사했어요'; });
     });
@@ -477,26 +485,13 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
       h('p', { class: 'small' }, r.prod ? '이제 누구나 이 주소로 볼 수 있어요.' : '주소를 아는 사람은 볼 수 있을 수 있어요(계정 설정에 따라 다름).'),
       isPractice ? h('p', { class: 'small' }, '연습용 사이트 하나가 내 Netlify 계정에 만들어져 있어요. 다음 연습에도 이 사이트를 다시 씁니다.') : null,
       (!r.prod && !isPractice && dir) ? button('republish', '이 내용으로 진짜 공개 — ' + (r.siteName || '내 사이트'), function () {
-        var body = { act: 'deploy', dir: dir, siteId: r.siteId, prod: true, confirm: 'YES', ackSecrets: seen };
+        var body = { act: 'deploy', dir: dir, siteId: r.siteId, prod: true, confirm: 'YES', ackSecrets: seen, trust: trust };
         run(function () { return deploy(body, dir, true); }, again(dir));
       }, 'live big') : null
     ]);
   }
 
-  // ---------- list, diagnosis, removal ----------
-  async function sites() {
-    working('내 사이트 목록을 불러오는 중입니다');
-    var list = await job({ act: 'sites' });
-    show('sites', [
-      h('h1', null, '내 사이트 ' + list.length + '개'),
-      list.map(function (s) {
-        return h('div', { class: 'card' }, h('b', null, s.name), h('p', { class: 'small path' }, s.url),
-          h('div', { class: 'row' }, button('site-open', '열어 보기', function () { openUrl(s.url); })));
-      }),
-      list.length ? null : h('p', null, '아직 사이트가 없어요. 처음 화면에서 올려 보세요.')
-    ]);
-  }
-
+  // ---------- diagnosis, removal ----------
   async function diagnose() {
     working('살펴보는 중입니다', '아무것도 바꾸지 않아요.');
     info = await api('/api/info');
@@ -530,6 +525,8 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
       button('cancel', startScreen === 'remove' ? '그냥 닫기' : '취소', function () { if (startScreen === 'remove') quit(); else run(home); }, 'big')
     ]);
   }
+
+//__KIT_MORE__
 
   // ---------- window life ----------
   function quit() {

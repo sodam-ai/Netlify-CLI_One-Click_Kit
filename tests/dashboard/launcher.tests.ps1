@@ -96,6 +96,23 @@ try {
     Check 'the work folder is removed afterwards' { -not (Test-Path -LiteralPath $work[0].FullName) }
   }
 
+  # a new browser profile must not pull in the user's extensions, sync or sign-in:
+  # their "welcome" tabs open over the helper window and the user never sees it
+  $argsLog = Join-Path $tmp 'browser-args.txt'
+  $fakeBrowser = Join-Path $tmp 'fakebrowser.cmd'
+  [IO.File]::WriteAllText($fakeBrowser, "@echo %*> `"$argsLog`"`r`n", [Text.Encoding]::Default)
+  $env:KIT_BROWSER = $fakeBrowser
+  $rc = Invoke-Cmd ('"' + $launcher + '" home')
+  for ($i = 0; $i -lt 50 -and -not (Test-Path -LiteralPath $argsLog); $i++) { Start-Sleep -Milliseconds 100 }
+  $line = if (Test-Path -LiteralPath $argsLog) { [IO.File]::ReadAllText($argsLog) } else { '' }
+  Check 'the window opens as an app window' { $rc -eq 0 -and $line -match '--app=http://127\.0\.0\.1:\d+/\?k=' }
+  Check 'the window has no extensions' { $line -match '--disable-extensions(\s|$)' }
+  Check 'the window does not sync' { $line -match '--disable-sync(\s|$)' }
+  Check 'the window does not sign in by itself' { $line -match '--disable-features=msImplicitSignin' }
+  foreach ($w in @(Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'nfk-dash-*')) { New-Item -ItemType File -Path (Join-Path $w.FullName 'abort') -Force | Out-Null }
+  Start-Sleep -Seconds 2
+  $env:KIT_BROWSER = 'none'
+
   Remove-Item -LiteralPath (Join-Path $kit 'lib\dashboard.html')
   $rc = Invoke-Cmd ('"' + $launcher + '" home')
   Check 'no screen file: launcher says no (exit 1)' { $rc -eq 1 }

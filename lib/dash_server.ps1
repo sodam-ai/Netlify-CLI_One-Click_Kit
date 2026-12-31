@@ -9,6 +9,9 @@ $ErrorActionPreference = 'Stop'
 $lib = Split-Path -Parent $MyInvocation.MyCommand.Path
 $kit = Split-Path -Parent $lib
 . (Join-Path $lib 'dash_rules.ps1')
+. (Join-Path $lib 'dash_publish.ps1')
+. (Join-Path $lib 'dash_manage.ps1')
+. (Join-Path $lib 'dash_local.ps1')
 if ($Screen -notmatch '^(home|install|remove)$') { $Screen = 'home' }
 
 $dataDir = if ($env:KIT_DATA_DIR) { $env:KIT_DATA_DIR } else { Join-Path $env:LOCALAPPDATA 'NetlifyOneClickKit' }
@@ -169,13 +172,8 @@ function New-BatStep([string]$bat, [string]$tail, [scriptblock]$take) {
   return @{ file = $env:ComSpec; args = ('/d /s /c ""' + $bat + '" ' + $tail + '"'); cwd = $kit; enc = 949; take = $take }
 }
 
-function Start-Step {
-  $t = $script:task
-  $step = $t.steps.Dequeue()
-  $t.step = $step
-  $script:taskSeq++
-  $t.outFile = Join-Path $WorkDir ("out-" + $script:taskSeq + ".log")
-  $t.errFile = Join-Path $WorkDir ("err-" + $script:taskSeq + ".log")
+# a hidden program with no keyboard input; its output goes to two files
+function Start-Piped($step, [string]$outFile, [string]$errFile) {
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $step.file
   $psi.Arguments = $step.args
@@ -186,12 +184,23 @@ function Start-Step {
   $psi.RedirectStandardOutput = $true
   $psi.RedirectStandardError = $true
   if ($step.env) { foreach ($k in $step.env.Keys) { $psi.EnvironmentVariables[$k] = $step.env[$k] } }
-  $t.outStream = New-Object IO.FileStream($t.outFile, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::Read, 1)
-  $t.errStream = New-Object IO.FileStream($t.errFile, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::Read, 1)
+  $r = @{ outFile = $outFile; errFile = $errFile }
+  $r.outStream = New-Object IO.FileStream($outFile, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::Read, 1)
+  $r.errStream = New-Object IO.FileStream($errFile, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::Read, 1)
   $p = [System.Diagnostics.Process]::Start($psi)
   $p.StandardInput.Close()
-  $t.copies = @($p.StandardOutput.BaseStream.CopyToAsync($t.outStream), $p.StandardError.BaseStream.CopyToAsync($t.errStream))
-  $t.proc = $p
+  $r.copies = @($p.StandardOutput.BaseStream.CopyToAsync($r.outStream), $p.StandardError.BaseStream.CopyToAsync($r.errStream))
+  $r.proc = $p
+  return $r
+}
+
+function Start-Step {
+  $t = $script:task
+  $step = $t.steps.Dequeue()
+  $t.step = $step
+  $script:taskSeq++
+  $run = Start-Piped $step (Join-Path $WorkDir ("out-" + $script:taskSeq + ".log")) (Join-Path $WorkDir ("err-" + $script:taskSeq + ".log"))
+  foreach ($k in $run.Keys) { $t[$k] = $run[$k] }
 }
 
 function Read-Shared([string]$path, [int]$codepage) {
@@ -303,7 +312,7 @@ function Get-DeployArgs([string]$siteId, [string]$dir, [bool]$prod) {
 
 $takeDeploy = {
   param($t, $out)
-  $j = Get-LastJson $out
+  $j = Get-DeployJson $out
   $url = if ($t.prod) { [string]$j.url } else { [string]$j.deploy_url }
   if (-not $url) { return 'badoutput' }
   if (-not $t.practice) { Save-Site $t.folder ([string]$j.site_id) }
@@ -322,7 +331,7 @@ $takeCreated = {
     # remember it now: if the upload fails, the next try uses this site instead of making another
     Save-Site $t.folder $id
   }
-  $t.steps.Enqueue((New-NodeStep (Get-DeployArgs $id $t.dir $t.prod) $t.cwd $takeDeploy))
+  $t.steps.Enqueue((New-DeployStep $t $id))
   return $null
 }
 
@@ -344,27 +353,8 @@ function New-PracticeTeamStep([string]$cwd) {
 
 # Returns @{code; body} when refused, or $null when the action started.
 function Invoke-Act($b) {
-  function Refuse([string]$err, [int]$code = 400, $files = $null, [string]$message = '') {
-    return @{ code = $code; body = @{ err = $err; files = $files; message = $message } }
-  }
-  # every upload goes through this: $null, or why these files must not go up. One list is made,
-  # checked and copied, and netlify only ever sees the copy.
-  # $ack = the names that were shown on the screen before the button was pressed
-  function Copy-Upload([string]$publish, [string]$project, [string]$rules, $ack, [string]$message = '') {
-    $files = New-Object System.Collections.ArrayList
-    $scan = Get-UploadScan $publish -Project $project -Files $files
-    if ($scan.links.Count -gt 0) { return Refuse 'link' 400 @($scan.links) $message }
-    if ($scan.count -eq 0) { return Refuse 'empty' 400 $null $message }
-    if ($scan.capped) { return Refuse 'toomany' 400 $null $message }
-    if ($scan.keys.Count -gt 0) { return Refuse 'keys' 400 @($scan.keys) $message }
-    $new = @($scan.suspicious | Where-Object { @($ack) -notcontains $_ })
-    if ($new.Count -gt 0) { return Refuse 'suspicious' 400 $new $message }
-    try { $script:staged = New-UploadStage $publish $files $rules $stageDir }
-    catch { Remove-UploadStage $stageDir; return Refuse 'copy' 400 $null $message }
-    return $null
-  }
   $act = [string]$b.act
-  if ($act -notmatch '^(node-install|install|uninstall|login|login-check|logout|sites|teams|parts|build|deploy|practice)$') { return Refuse 'act' }
+  if ($act -notmatch '^(node-install|install|uninstall|login|login-check|logout|sites|teams|parts|build|deploy|practice|local-parts|site-env|site-env-set|site-env-unset|site-deploys|site-functions|site-logs|site-create)$') { return Refuse 'act' }
   if ($script:task -and $script:task.running) { return Refuse 'busy' 409 }
   Update-Path
   $script:nodeInfo = $null
@@ -436,7 +426,7 @@ function Invoke-Act($b) {
             $list = Get-LastJson $out
             $t.result = @(@($list) | ForEach-Object {
                 $u = if ($_.ssl_url) { $_.ssl_url } else { $_.url }
-                @{ id = [string]$_.id; name = [string]$_.name; url = [string]$u }
+                @{ id = [string]$_.id; name = [string]$_.name; url = [string]$u; admin = [string]$_.admin_url }
               })
             return $null
           }))
@@ -468,6 +458,19 @@ function Invoke-Act($b) {
       } else {
         $steps = @((New-PracticeTeamStep $stageDir))
       }
+    } elseif ($act -like 'site-*') {
+      $r = Get-ManageRequest $b
+      if ($r.no) { return $r.no }
+      $steps = $r.steps
+      $extra = $r.extra
+    } elseif ($act -eq 'local-parts') {
+      $f = Get-LocalFolder ([string]$b.dir)
+      if (-not $f.ok) { return Refuse 'folder' 400 $null $f.message }
+      if (-not $f.needsParts) { return Refuse 'noparts' }
+      if ([string]$b.confirm -cne 'YES') { return Refuse 'confirm' }
+      $steps = @((New-PartsStep $f.dir))
+      if (-not $steps[0]) { return Refuse 'nonpm' }
+      $extra = @{ showLog = $true }
     } else {
       # parts / build / deploy all work on a folder the user chose: check it again, every time
       $v = Test-DeployFolder ([string]$b.dir) $kit
@@ -477,10 +480,8 @@ function Invoke-Act($b) {
       if ($act -eq 'parts') {
         if (-not $v.needsParts) { return Refuse 'noparts' }
         if ([string]$b.confirm -cne 'YES') { return Refuse 'confirm' }
-        $npm = Find-Tool 'npm.cmd'
-        if (-not $npm) { return Refuse 'nonpm' }
-        # a program lying in the folder must not stand in for npm or node
-        $steps = @(@{ file = $env:ComSpec; args = ('/d /s /c ""' + $npm + '" install"'); cwd = $dir; enc = 65001; take = $null; env = @{ NoDefaultCurrentDirectoryInExePath = '1' } })
+        $steps = @((New-PartsStep $dir))
+        if (-not $steps[0]) { return Refuse 'nonpm' }
         $extra = @{ showLog = $true }
       } elseif ($act -eq 'build') {
         if (-not $v.needsBuild) { return Refuse 'nobuild' }
@@ -494,7 +495,8 @@ function Invoke-Act($b) {
         $path = (Join-Path $dir 'node_modules\.bin') + ';' + $env:Path + ';' + (Split-Path -Parent (Find-Node))
         $take = {
           param($t, $out)
-          if (Test-ServerCode $t.dir) { return 'serverfeatures' }
+          # the build made server code: the screen then offers netlify's own upload
+          if (Test-ServerCode $t.dir) { $t.result = @{ full = $true }; return $null }
           if (-not (Test-Path -LiteralPath (Join-Path $t.pub 'index.html'))) { return 'nooutput' }
           $script:built[$t.dir] = $t.pub
           $t.result = @{ publishDir = $t.pub; scan = (Get-UploadScan $t.pub -Project $t.dir) }
@@ -503,29 +505,23 @@ function Invoke-Act($b) {
         $steps = @(@{ file = $env:ComSpec; args = ('/d /s /c "' + $v.buildCommand + '"'); cwd = $dir; enc = 65001; take = $take; env = @{ PATH = $path; NoDefaultCurrentDirectoryInExePath = '1' } })
         $extra = @{ showLog = $true; dir = $dir; pub = $v.publishDir }
       } else {
-        if ($v.needsBuild -and [string]$script:built[$dir] -cne $v.publishDir) { return Refuse 'build-first' 409 }
-        if (-not (Test-Path -LiteralPath $v.publishDir -PathType Container)) { return Refuse 'build-first' 409 }
-        $prod = ($b.prod -eq $true)
-        if ($prod -and [string]$b.confirm -cne 'YES') { return Refuse 'confirm' }
-        $siteId = [string]$b.siteId
-        $newName = [string]$b.newName
-        if ($siteId) {
-          if ($siteId -notmatch '^[A-Za-z0-9-]+$') { return Refuse 'target' }
-        } elseif ($newName) {
-          if ($newName -cnotmatch '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$') { return Refuse 'name' }
-          if ([string]$b.team -notmatch '^[A-Za-z0-9_-]+$') { return Refuse 'team' }
-        } else { return Refuse 'target' }
-        $no = Copy-Upload $v.publishDir $dir $v.rules @($b.ackSecrets | Where-Object { $_ -is [string] })
-        if ($no) { return $no }
-        $extra = @{ folder = $dir; dir = $script:staged; cwd = $stageDir; prod = $prod }
-        if ($siteId) { $steps = @((New-NodeStep (Get-DeployArgs $siteId $script:staged $prod) $stageDir $takeDeploy)) }
-        else { $steps = @((New-SiteStep $newName ([string]$b.team) $stageDir)) }
+        $r = Get-DeployRequest $b $v $dir
+        if ($r.no) { return $r.no }
+        $steps = $r.steps
+        $extra = $r.extra
       }
     }
   }
 
   if (-not (Start-Task2 $act $steps $extra)) { return Refuse 'busy' 409 }
   return $null
+}
+
+# a program lying in the folder must not stand in for npm or node
+function New-PartsStep([string]$dir) {
+  $npm = Find-Tool 'npm.cmd'
+  if (-not $npm) { return $null }
+  return @{ file = $env:ComSpec; args = ('/d /s /c ""' + $npm + '" install"'); cwd = $dir; enc = 65001; take = $null; env = @{ NoDefaultCurrentDirectoryInExePath = '1' } }
 }
 
 function Get-RemovalItems {
@@ -552,7 +548,7 @@ function Select-Folder {
   $owner.Show()
   $owner.Activate()
   $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-  $dlg.Description = '인터넷에 올릴 웹사이트 폴더를 고르세요 (index.html 이 들어 있는 폴더)'
+  $dlg.Description = '웹사이트(프로젝트) 폴더를 고르세요'
   $dlg.ShowNewFolderButton = $false
   try {
     if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { return $dlg.SelectedPath }
@@ -562,13 +558,13 @@ function Select-Folder {
 
 function Get-Inspection([string]$dir) {
   $v = Test-DeployFolder $dir $kit
-  $r = @{ ok = $v.ok; code = $v.code; message = $v.message; suggest = @($v.suggest); needsBuild = $v.needsBuild; needsParts = $v.needsParts; buildCommand = $v.buildCommand; dir = $dir; publishDir = $v.publishDir; scan = $null; linked = $null; built = $false }
+  $r = @{ ok = $v.ok; code = $v.code; message = $v.message; suggest = @($v.suggest); needsBuild = $v.needsBuild; needsParts = $v.needsParts; buildCommand = $v.buildCommand; dir = $dir; publishDir = $v.publishDir; scan = $null; linked = $null; built = $false; mode = $v.mode; functions = [bool]$v.functionsDir; filtered = [bool]@($v.hide).Count }
   if ($v.ok) {
     $full = Get-FullDir $dir
     $r.dir = $full
     $r.linked = Get-SiteForFolder $full
     $r.built = [bool]$script:built[$full]
-    if ((-not $v.needsBuild -or $r.built) -and (Test-Path -LiteralPath $v.publishDir)) { $r.scan = Get-UploadScan $v.publishDir -Project $full }
+    if ($v.mode -eq 'full' -or ((-not $v.needsBuild -or $r.built) -and (Test-Path -LiteralPath $v.publishDir))) { $r.scan = Get-FolderScan $v $full }
   }
   return $r
 }
@@ -599,7 +595,8 @@ function Open-Kind($b) {
   $kind = [string]$b.kind
   if ($kind -eq 'url') {
     $u = [string]$b.url
-    if ($u -notmatch '^https://[A-Za-z0-9._~:/?#@!$&+,;=%-]+$') { return $false }
+    # https anywhere, plain http only for a server on this PC
+    if ($u -notmatch '^(https://|http://localhost:\d{2,5}(/|$))[A-Za-z0-9._~:/?#@!$&+,;=%-]*$') { return $false }
     Open-Outside $u ''
   } elseif ($kind -eq 'help') {
     $doc = Join-Path $kit '사용설명서.pdf'
@@ -624,6 +621,7 @@ function Handle-Api($ctx, [string]$path, $req) {
     Send-Json $ctx @{ node = (Get-NodeInfo); winget = [bool](Find-Winget); cli = (Get-CliInfo); login = (Get-LoginInfo); busy = [bool]($script:task -and $script:task.running); screen = $Screen; kitDir = $kit }
     return
   }
+  if ($path -eq '/api/local') { Send-Json $ctx (Get-LocalState); return }
   if ($path -eq '/api/net') { Send-Json $ctx @{ net = (Test-Net) }; return }
   if ($path -eq '/api/removal-preview') { Send-Json $ctx @{ items = @(Get-RemovalItems) }; return }
   if ($req.HttpMethod -ne 'POST') { Send-Json $ctx @{ err = 'method' } 405; return }
@@ -634,6 +632,13 @@ function Handle-Api($ctx, [string]$path, $req) {
     $d = Select-Folder
     $script:lastPing = Get-Date
     Send-Json $ctx @{ dir = $d }
+    return
+  }
+  if ($path -eq '/api/local-inspect') { Send-Json $ctx (Get-LocalFolder ([string]$body.dir)); return }
+  if ($path -eq '/api/local-stop') { Stop-Local; Send-Json $ctx (Get-LocalState); return }
+  if ($path -eq '/api/local-start') {
+    $no = Start-Local $body
+    if ($no) { Send-Json $ctx $no.body $no.code } else { Send-Json $ctx @{ ok = $true } }
     return
   }
   if ($path -eq '/api/inspect') { Send-Json $ctx (Get-Inspection ([string]$body.dir)); return }
@@ -664,21 +669,29 @@ function Find-Browser {
 
 function Test-Exit {
   if (Test-Path -LiteralPath (Join-Path $WorkDir 'abort')) { return $true }
-  if ($script:task -and $script:task.running) { return $false }
-  if ($script:quit) { return $true }
   $now = Get-Date
-  if ($script:byeAt -and (($now - $script:byeAt).TotalSeconds -gt 6)) { return $true }
-  if ($script:browser -and $script:browser.HasExited -and (($now - $script:lastPing).TotalSeconds -gt 15)) { return $true }
-  if (($now - $script:lastPing).TotalSeconds -gt 300) { return $true }
-  return $false
+  $closed = $script:quit -or ($script:byeAt -and (($now - $script:byeAt).TotalSeconds -gt 6)) -or (($now - $script:lastPing).TotalSeconds -gt 300)
+  $t = $script:task
+  if ($t -and $t.running) {
+    # a build or a full upload can go on for ever: closing the window is how it is stopped
+    if (-not ($closed -and ($t.full -or @('build', 'parts', 'local-parts') -contains $t.act))) { return $false }
+    try { & "$env:SystemRoot\System32\taskkill.exe" /PID $t.proc.Id /T /F | Out-Null } catch {}
+    Stop-Task2 $false 'failed'
+    return $true
+  }
+  if ($closed) { return $true }
+  return [bool]($script:browser -and $script:browser.HasExited -and (($now - $script:lastPing).TotalSeconds -gt 15))
 }
 
 try {
   $pageFile = Join-Path $lib 'dashboard.html'
   $page = [IO.File]::ReadAllText($pageFile, [Text.Encoding]::UTF8)
   if ($page.Length -lt 500) { throw 'page-missing' }
+  # the second half of the screens lives in its own file, inside the same script
+  $page = $page.Replace('//__KIT_MORE__', [IO.File]::ReadAllText((Join-Path $lib 'dashboard_more.js'), [Text.Encoding]::UTF8))
   $exe = $null
-  if ($env:KIT_BROWSER -ne 'none') { $exe = Find-Browser; if (-not $exe) { throw 'no-browser' } }
+  # KIT_BROWSER is for tests: 'none' opens nothing, a path stands in for the browser
+  if ($env:KIT_BROWSER -ne 'none') { $exe = if ($env:KIT_BROWSER) { $env:KIT_BROWSER } else { Find-Browser }; if (-not $exe) { throw 'no-browser' } }
   $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
   $tb = New-Object byte[] 16
   $rng.GetBytes($tb)
@@ -695,7 +708,10 @@ try {
   try { Get-ChildItem -LiteralPath $kit -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch {}
   if (Test-Path -LiteralPath (Join-Path $WorkDir 'abort')) { throw 'aborted' }
   if ($exe) {
-    $argStr = '--app=http://127.0.0.1:' + $port + '/?k=' + $token + ' --user-data-dir="' + (Join-Path $WorkDir 'profile') + '" --no-first-run --no-default-browser-check --window-size=1100,860'
+    # a new profile otherwise signs into the Windows account and syncs its extensions, whose
+    # "welcome" tabs open over this window
+    $argStr = '--app=http://127.0.0.1:' + $port + '/?k=' + $token + ' --user-data-dir="' + (Join-Path $WorkDir 'profile') + '" --no-first-run --no-default-browser-check --window-size=1100,860' +
+      ' --disable-extensions --disable-sync --disable-features=msImplicitSignin'
     $script:browser = Start-Process -FilePath $exe -ArgumentList $argStr -PassThru
   }
   Write-Mark 'ready' ([string]$port + ' ' + $token)
@@ -738,6 +754,7 @@ try {
 } catch {
   Write-Mark 'fail' ([string]$_.Exception.Message)
 } finally {
+  try { Stop-Local } catch {}
   try { if ($script:listener) { $script:listener.Stop(); $script:listener.Close() } } catch {}
   try { if ($script:browser -and -not $script:browser.HasExited) { & "$env:SystemRoot\System32\taskkill.exe" /PID $script:browser.Id /T /F | Out-Null } } catch {}
   # after a failed start the folder stays, so that the waiting bat can see why

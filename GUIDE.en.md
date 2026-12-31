@@ -56,8 +56,8 @@ Double-click `시작하기.bat` and an **app-like window** opens.
   [        내 사이트 올리기  (Publish my site)        ]
   [  처음이라면: 연습으로 올려 보기  (Practice upload) ]
 
-  [My sites] [Install/Update] [Diagnose] [Guide]
-  [Advanced menu (black window)] [Uninstall] [Log out]
+  [Manage my sites] [Run on my computer] [Install/Update] [Diagnose]
+  [Guide] [Advanced menu (black window)] [Uninstall] [Another account] [Log out]
 ```
 
 - **There is nothing to type.** You only press buttons.
@@ -116,7 +116,7 @@ Windows sometimes **locks** files downloaded from the internet. Just unblock the
 - Click with the mouse, or move with **Tab** and press **Enter**.
 - To finish: **[닫기]** (Close) at the top right, or the window's X.
 
-**The old black windows (26 advanced features, English):** the **[고급 메뉴]** (Advanced menu) button. From a command prompt: `RUN.bat --classic`, `INSTALL.bat --classic`, `UNINSTALL.bat --classic`; the Korean black menu is `시작하기.bat --classic`. The advanced menu runs the netlify tool directly inside the folder you choose, so use it **only with folders you trust**.
+**The old black windows (26-item English menu, a backup):** installing, publishing, running and managing all work in the helper window. Use a black window only if the window does not open or you want to type commands: the **[고급 메뉴]** (Advanced menu) button, or `RUN.bat --classic`, `INSTALL.bat --classic`, `UNINSTALL.bat --classic`; the Korean black menu is `시작하기.bat --classic`. The English full menu runs commands **in the kit folder**.
 
 **How it works:** the window talks to a small program that runs **only on your PC** (127.0.0.1). That program runs the `netlify` commands for you, and stops when you close the window.
 
@@ -150,13 +150,30 @@ No website of your own yet? Fine.
 
 1. Press **[내 사이트 올리기]** (Publish my site) and pick your **website folder** (the one with index.html).
 2. If the project needs a build, a **screen showing what will run** appears. Press **[실행하고 계속]** (Run and continue) and it installs the packages and runs **only that command**. (Netlify build plugins and environment variables saved on your site are not used.)
+   - **Projects with server features (functions, edge functions) or special settings** show **"이 프로젝트를 믿나요?"** (Do you trust this project?). Press **[믿는 폴더예요, 계속]** and the Netlify tool builds and uploads inside that folder (plugins and your site's variables are used).
    - ⚠️ This runs the install and build commands that the project contains. Only pick folders **you made or trust**.
 3. The destination is already chosen (a new site with an automatic name, or the site this folder went to before). Change it only if you want to.
 4. Press one button.
    - **[미리보기로 올리기]** (Preview) — your real site stays; only a temporary address is made. Anyone who knows it may be able to open it, depending on account settings.
    - **[진짜 공개 — site name]** (Publish) — the public address changes at once. **It starts as soon as you press it**, so check the name first.
 
-**Safety:** a whole drive, your user folder, Desktop/Documents/Downloads and the kit folder cannot be uploaded. Key files (`.pem` `.key` `.pfx` `.p12` `.ppk` `id_rsa` and the like) block the upload, files with password/secret in their names are pointed out, and unbuilt projects that would show a blank page are blocked. So are projects with server features (functions, edge functions) and folders containing links that point elsewhere. Uploading copies only the checked files into a temporary folder and uploads that copy. **Still check the file list yourself**: passwords written inside files are not detected.
+- **If server code sits inside the folder being uploaded**, function folders and settings files such as `package.json` are left out of the pages. Anyone who knows the address can read the other files. A layout where the build writes beside the function code is not uploaded: put your pages in a `public` folder and write `publish = "public"` in `netlify.toml`.
+
+**Safety:** a whole drive, your user folder, Desktop/Documents/Downloads and the kit folder cannot be uploaded. Key files (`.pem` `.key` `.pfx` `.p12` `.ppk` `id_rsa` and the like) block the upload; files that may hold secrets (password, secret or credential in the name, or `.env` `.sql` `.db` `.bak` `.csv` and the like) are pointed out; unbuilt projects that would show a blank page and folders containing links that point elsewhere are blocked. A normal upload copies only the checked files into a temporary folder and uploads that copy (a project you confirmed as trusted runs in its own folder). **Still check the file list yourself**: passwords written inside files are not detected.
+
+### Running it on your own computer
+
+1. On the first screen press **[내 컴퓨터에서 실행]** (Run on my computer) and choose the project folder.
+2. Choose what to do: **미리보기 서버 켜기** (preview server) / **빌드하기** (build) / **함수 서버 켜기** (functions server). Only what fits the folder is shown.
+3. When an address appears press **[열어 보기]** (Open); press **[중지]** (Stop) when done. Closing the helper window also stops the server, and a build that never ends.
+
+- ⚠️ Programs in that folder run on your computer. Choose **only folders you trust**.
+- ⚠️ A running server **may be reachable from other devices on the same Wi-Fi.** Do not start it on cafe or office Wi-Fi.
+- The first time may take a few minutes while the tool downloads extra parts, and it may create a `.netlify` folder there.
+
+### Managing your sites
+
+**[내 사이트 관리]** (Manage my sites) → **[관리]** on a site: **environment variables** (names only; save, overwrite, delete), **deploy history**, **function list**, **logs** (1 hour, 1 day, 7 days). You can also **create an empty site** from the list. Overwriting and deleting ask once more.
 
 ---
 
@@ -225,7 +242,7 @@ double-click 시작하기.bat
 | `INSTALL.bat` | Window (install/update). `--classic` = black window |
 | `RUN.bat` | Window. `--classic` = 26-item full menu |
 | `UNINSTALL.bat` | Window (uninstall). `--classic` = black window |
-| `lib\dashboard.html` · `lib\dash_server.ps1` · `lib\dash_rules.ps1` · `lib\read_toml.mjs` · `lib\open_dashboard.bat` | The window |
+| `lib\dashboard.html` · `lib\dashboard_more.js` · `lib\dash_server.ps1` · `lib\dash_publish.ps1` · `lib\dash_manage.ps1` · `lib\dash_local.ps1` · `lib\dash_rules.ps1` · `lib\read_toml.mjs` · `lib\open_dashboard.bat` | The window |
 | `lib\start.ps1` | Old Korean black menu (used when the window cannot open) |
 | `images` | Screenshots used by the README |
 | `tests\dashboard` | Automated tests for development |
@@ -246,7 +263,7 @@ double-click 시작하기.bat
 
 You **don't need to memorize commands** — the menu runs them. For the curious, here is what each number in the English full menu (`RUN.bat --classic`) actually runs:
 
-> ⚠️ This black-window menu runs commands **in the kit folder**. To publish your own website, use **[내 사이트 올리기]** in the helper window.
+> ⚠️ This black-window menu runs commands **in the kit folder**. Items 17 and 18 upload the kit folder itself, so they ask once more. Do work on your own website in the helper window.
 
 | Full-menu No. | Command run | Meaning |
 |---|---|---|

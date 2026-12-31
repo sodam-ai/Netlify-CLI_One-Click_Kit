@@ -58,10 +58,13 @@ Double-click `시작하기.bat` ("Start here") and a **helper window** opens.
 | Publish my site | Choose a folder, then press **preview** or **real publish** |
 | Safety check before upload | Blocks whole personal folders, secret key files, empty folders, and more |
 | Build for you | If `netlify.toml` has a build command, shows that exact command, then installs the project's packages and runs **only that command** after you press the button |
-| My site list | Shows the sites in your account and opens them |
+| Upload projects with server features | For functions, plugins and similar settings, asks "do you trust this folder" and then uploads the Netlify way |
+| Run on my computer | Start and stop a preview server, a build, or a functions server with buttons |
+| Manage my sites | List, environment variables, deploy history, function list, logs, create an empty site |
+| Another account | Logs out and logs in with a different account |
 | Diagnosis | Checks Node.js, the Netlify tool, login, and internet connection at once |
 | Removal | Removes the installed Netlify tool and login information |
-| Advanced menu | A 26-item black-window menu (environment variables, functions, local server, etc.). Use it only with folders you trust |
+| Advanced menu (backup) | A 26-item black-window menu. Use it only if the helper window does not open or you want to type commands |
 
 ## 3. Words to know first
 
@@ -217,6 +220,10 @@ Put a `netlify.toml` at the top of your website folder and the helper will also 
 
 The helper runs **only the command written there**. Netlify's own build features (plugins, environment variables saved on your Netlify site) are not used. `redirects` and `headers` settings are applied when uploading.
 
+**If server code sits inside the folder being uploaded**, the pages are uploaded **without** the function folders and settings files such as `package.json` and `netlify.toml` (functions go up only as functions). Anyone who knows the address can read the other files, so keep secrets out by using a separate publish folder such as `public`. A layout where the build writes its output beside the function code is not uploaded.
+
+**Projects with server features (functions, edge functions) or complex settings** work differently. The helper first asks **"이 프로젝트를 믿나요?"** (Do you trust this project?). After you press **[믿는 폴더예요, 계속]** (I trust it, continue), the Netlify tool builds and uploads inside that folder, using plugins and your site's environment variables. A simple `netlify/functions` folder with no `package.json` needs no question: the checked copy is uploaded together with the functions.
+
 ## 10. How to use
 
 ### 10.1 Publish your website
@@ -247,14 +254,14 @@ The helper runs **only the command written there**. Netlify's own build features
 | Secret key files (`.pem` `.key` `.pfx` `.p12` `.ppk` `id_rsa`, etc.) | Risk of leaking | Move those files out of the folder |
 | A folder with a file that cannot be read | It cannot be checked | Close the program using that file, or choose another folder |
 | 0 files, or more than 20,000 | Cannot upload | Choose a folder with website files only |
-| A project with server code folders (functions, edge functions) | The helper window uploads files only, so the server features would be missing | If you trust the folder, use the **advanced menu** |
-| `netlify.toml` with `base`, `context` build, `redirects` or `headers` settings, plugins, function settings, `[build.environment]` keys other than Node/npm version pins, a command over several lines, setting names with capital letters, or a file the netlify tool cannot read | Needs Netlify's own build, or could upload something other than shown | Use the **advanced menu** |
+| The publish folder is outside the folder you chose | A different folder could be uploaded | Fix the settings |
+| A folder with server features or settings such as `base` or plugins | **Not blocked.** It asks first, because programs in the folder will run on your PC | If you trust it, press **[믿는 폴더예요, 계속]** |
 | A folder that contains a junction or symbolic link | Other files on your PC could be uploaded with it | Move it out or replace it with real files |
 
-- Files with `password` or `secret` in their names only trigger a **warning**. If uploaded, others can see them, so check first. If such a file appears after the list was shown, publishing stops and tells you again.
+- Files with `password`, `secret`, `credential` or `service account` in their names, or ending in `.env`, `.sql`, `.sqlite`, `.db`, `.bak`, `.kdbx` or `.csv`, trigger a **warning**. If uploaded, others can see them, so check first. If such a file appears after the list was shown, publishing stops and tells you again.
 - Files starting with a dot (such as `.env`, except `.well-known`) are not uploaded.
 - A `node_modules` folder is left out **only at the top of the folder you chose**. Inside a finished-build folder it is uploaded, and the safety check then looks inside it too.
-- Uploading copies **only the checked files into a temporary folder and uploads that copy.** The netlify tool never runs inside your folder, and the temporary folder is deleted when the job ends. `_redirects` and `_headers` files still apply.
+- A normal upload copies **only the checked files into a temporary folder and uploads that copy.** The netlify tool does not run inside your folder, and the temporary folder is deleted when the job ends. `_redirects` and `_headers` files still apply. **Exceptions:** projects you confirmed as trusted, and [Run on my computer](#105-run-on-my-computer), run inside that folder. Files a build creates cannot be checked beforehand.
 - These checks **cannot find every secret.** Look through your files yourself before uploading.
 
 ### 10.3 Other buttons
@@ -262,19 +269,52 @@ The helper runs **only the command written there**. Netlify's own build features
 | Button (Korean) | What it does |
 |---|---|
 | 처음이라면: 연습으로 올려 보기 (Practice upload) | Creates one `practice-...` site in your account and uploads the sample page as a preview. Reused next time |
-| 내 사이트 목록 (My sites) | Shows your sites and addresses |
+| 내 사이트 관리 (Manage my sites) | Shows your sites; open or manage them ([10.4](#104-manage-my-sites)) |
+| 내 컴퓨터에서 실행 (Run on my computer) | Runs a project on your PC ([10.5](#105-run-on-my-computer)) |
+| 다른 계정으로 (Another account) | Logs out of this account and opens the login page |
 | 설치 · 업데이트 (Install / Update) | Reinstalls the latest Netlify tool |
 | 문제 진단 (Diagnosis) | Checks status without changing anything |
 | 사용설명서 (Manual) | Opens the Korean manual [사용설명서.pdf](./사용설명서.pdf) (or `.md`). English: [GUIDE.en.md](./GUIDE.en.md) |
-| 고급 메뉴 (검은 창) (Advanced menu) | Opens `RUN.bat --classic` |
+| 고급 메뉴 (검은 창) (Advanced menu) | Opens `RUN.bat --classic` (backup) |
 | 지우기 (Remove) | Shows what will be removed, then removes it |
 | 로그아웃 (Log out) | Disconnects the Netlify login on this PC |
 
+### 10.4 Manage my sites
+
+Press **[내 사이트 관리]** and then **[관리]** (manage) on a site. You need to be logged in.
+
+| Button | What it does |
+|---|---|
+| 환경변수 (Environment variables) | Shows **names only** (values never appear). Save, overwrite, delete. Overwriting and deleting ask once more. A changed value applies from the next deploy |
+| 배포 기록 (Deploy history) | State, time and address of recent deploys |
+| 함수 목록 (Functions) | Names of deployed functions |
+| 로그 보기 (Logs) | Function logs of the last hour, day or 7 days. E-mail addresses are hidden |
+| 사이트 열기 / 관리 페이지 열기 | Opens in the browser |
+| 빈 사이트 만들기 (list screen) | Creates a site without files |
+
+### 10.5 Run on my computer
+
+Press **[내 컴퓨터에서 실행]**, choose your project folder, then choose what to do.
+
+| Button | What it does | Needs |
+|---|---|---|
+| 미리보기 서버 켜기 (Preview server) | An address for checking. Press **[열어 보기]** to open it | `index.html`, `package.json`, `netlify.toml` or `netlify/functions` |
+| 빌드하기 (Build) | Creates the finished files | `netlify.toml` or `package.json` |
+| 함수 서버 켜기 (Functions server) | Runs only the server functions | A `netlify/functions` folder |
+
+- **Programs in that folder run on your PC.** Use it only with folders you trust.
+- Pressing **[중지]** (stop) or closing the helper window also stops the server. Closing the window also stops a build that never ends.
+- **Other devices on the same Wi-Fi may be able to reach the server** (this is how the netlify tool works). Do not start it on shared Wi-Fi such as a cafe or office.
+- If `package.json` lists packages, `npm install` runs first.
+- The Netlify tool may create a `.netlify` folder there and add it to `.gitignore`.
+- The first time, the tool may spend a few minutes downloading extra parts (such as the edge functions runner).
+- If the tool cannot decide which command to run, the screen says so. Add `[dev] command` to `netlify.toml`.
+
 ## 11. Commands
 
-You do not need commands if you use the buttons. Below are the numbers in the **advanced menu (`RUN.bat --classic`)** and the commands they actually run. Type a number and press Enter. `0` exits.
+**You normally do not need this section.** Everything above works with buttons in the helper window. Below are the numbers in the backup **advanced menu (`RUN.bat --classic`)** and the commands they actually run. Type a number and press Enter. `0` exits.
 
-> **Caution.** The advanced menu runs the netlify tool **directly inside the folder you choose**. That folder's settings and programs can run on your PC, so use it **only with folders you made or trust**.
+> **Caution.** The advanced menu runs commands **inside the kit folder**. Menus that act on the "current folder" (9 to 11 and 13 to 24) apply to the kit folder, not your website folder. Items 17 and 18 **upload the kit folder itself**, so they ask once more. Do work on your own site in the helper window.
 
 | No. | Command run | Meaning |
 |---|---|---|
@@ -296,9 +336,7 @@ You do not need commands if you use the buttons. Below are the numbers in the **
 | 23 / 24 | `netlify open:site` / `netlify open:admin` | Open site / admin page |
 | 25 / 26 | `netlify help` / type your own | Help / any command |
 
-> **Caution.** The black-window menu runs commands **inside the kit folder**. Menus that act on the "current folder" (9 to 11 and 13 to 24) may apply to the kit folder, not your website folder. **To upload, use [내 사이트 올리기] in the helper window**, or open a Command Prompt in your website folder and run the command yourself.
-
-`시작하기.bat --classic` opens a Korean text guide (install, use, self-check, remove). Move with arrow keys and Enter, or type a number.
+`시작하기.bat --classic` opens a Korean text guide (install, use, self-check, remove). Move with arrow keys and Enter, or type a number. Its deploy uploads only a copy that passed the same safety check as the helper window, and sends projects with builds or server features to the helper window.
 
 ### 11.1 Deploying by command (developers and administrators)
 
@@ -414,8 +452,12 @@ Kit folder
 │  ├─ open_dashboard.bat opens the helper window
 │  ├─ dash_server.ps1    helper program that runs only inside your PC
 │  ├─ dash_rules.ps1     rules for which folder may be uploaded
+│  ├─ dash_publish.ps1   uploading
+│  ├─ dash_manage.ps1    managing my sites
+│  ├─ dash_local.ps1     running on my computer
 │  ├─ read_toml.mjs      reads netlify.toml with the netlify tool's parser
 │  ├─ dashboard.html     the helper window screen
+│  ├─ dashboard_more.js  manage and run screens
 │  └─ start.ps1          Korean black-window guide
 ├─ sample-site
 │  └─ index.html         practice page
@@ -473,7 +515,10 @@ flowchart TD
   B --> C{"Passes the safety check?"}
   C -->|"No"| D["Explains why and stops"]
   D --> B
-  C -->|"Yes"| E{"Build command present?"}
+  C -->|"Yes"| S{"Server features or special settings?"}
+  S -->|"Yes"| T["Confirm you trust the folder"]
+  T --> G
+  S -->|"No"| E{"Build command present?"}
   E -->|"Yes"| K["Check what will run, then press"]
   K --> F["Install packages and build"]
   E -->|"No"| G["Choose the destination site"]
@@ -503,6 +548,7 @@ flowchart TD
     OPEN --> SRV["Helper program dash_server.ps1"]
     SRV <--> UI["Helper window dashboard.html"]
     SRV --> RULE["Folder check dash_rules.ps1"]
+    SRV --> MOD["Upload · manage · run dash_publish · manage · local"]
     SRV --> CLI["Netlify tool netlify-cli"]
     SRV --> SCR["INSTALL.bat / UNINSTALL.bat"]
   end
@@ -518,11 +564,12 @@ flowchart TD
 |---|---|
 | bat files | Starting point. Falls back to the black-window menu if no window can open |
 | `open_dashboard.bat` | Starts the helper program and waits about 30 seconds at most for it to be ready |
-| `dash_server.ps1` | Accepts screen requests only on `127.0.0.1` and runs only fixed tasks, one at a time. Runs the build command and copies the files to upload into a temporary folder |
+| `dash_server.ps1` | Accepts screen requests only on `127.0.0.1` and runs fixed jobs only, one at a time, plus one running server kept separately. Closing the window stops that server |
+| `dash_publish.ps1` / `dash_manage.ps1` / `dash_local.ps1` | Upload / manage my sites / run on my computer |
 | `dashboard.html` | The screen with buttons, opened as an Edge (or Chrome) app window |
 | `dash_rules.ps1` | Only reads the folder and decides whether it may be uploaded |
 | `read_toml.mjs` | Reads `netlify.toml` with the same parser as the netlify tool, so the tool must be installed |
-| netlify-cli | Actually performs login, site creation, and upload. For uploads it runs only in the temporary folder |
+| netlify-cli | Actually logs in, creates sites, uploads, manages and runs. A normal upload runs in a temporary folder; a trusted-folder upload and local runs happen in the folder you chose |
 | `INSTALL.bat` / `UNINSTALL.bat` | Install and removal work |
 
 Communication not shown above: installing build packages contacts the npm registry. Installing Node.js with winget contacts winget's package source, diagnosis checks whether `api.netlify.com` (helper window) or `registry.npmjs.org` (black window) is reachable, and `INSTALL.bat` pings `registry.npmjs.org`.
@@ -564,7 +611,7 @@ sequenceDiagram
 | 1 | The helper window and helper program talk **only inside your PC** |
 | 2 | You approve the login yourself on Netlify's web page |
 | 3 | The login key is saved in `%APPDATA%\netlify\Config\config.json` |
-| 4 | When you upload, only **the checked files of the folder you chose** are sent to Netlify |
+| 4 | When you upload, **the checked files** are sent to Netlify. For a trusted-folder project, the Netlify tool sends what it builds, plus the functions |
 | 5 | netlify-cli sends **usage statistics** to Netlify by default |
 
 ### 18.1 Turning off usage statistics and error reports
@@ -627,11 +674,20 @@ There is no build step, and no `package.json`, lint, or type-check configuration
 
 - Download the ZIP from GitHub [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases), or the repository ZIP.
 - File encoding rules: `INSTALL/RUN/UNINSTALL.bat` are CP949 + CRLF, `시작하기.bat` and `lib\open_dashboard.bat` are ASCII + CRLF, `.ps1` files are UTF-8 (BOM) + CRLF. If an editor changes these, the black window can misbehave.
-- Shape of the upload command: `netlify deploy --site <id> --no-build --dir <temporary folder>\site --json` (add `--prod` for real publish). It runs in the temporary folder.
+- Shape of the upload command: `netlify deploy --site <id> --no-build --dir <temporary folder>\site --json` (add `--functions` when there are functions, `--prod` for real publish). It runs in the temporary folder. A trusted-folder project runs `netlify deploy --site <id> --json` in the chosen folder.
 
 ## 20. Update history
 
 Compiled from the Git commit history and the current folder's work. Click to expand.
+
+<details open>
+<summary><b>2027-01-01 · Everything from the helper window</b></summary>
+
+- Added: uploading projects with server features, running on your computer (preview server, build, functions), managing sites (environment variables, deploy history, functions, logs, empty site), logging in with another account
+- Fixed: the helper window could be hidden behind Edge extension "welcome" tabs
+- Fixed: the deploy in the Korean black-window guide uploaded the whole chosen folder without checks. The advanced menu now warns that its deploy uploads the kit folder
+- More file names now trigger the secret warning
+</details>
 
 <details>
 <summary><b>2026-12-25 · v1.0.0 security fix</b></summary>

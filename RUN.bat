@@ -363,6 +363,13 @@ echo.
 echo This is SAFE. It is just a draft.
 echo Nothing on your live website will change.
 echo.
+echo  *** 주의: 이 검은 창의 배포는 "키트 폴더" 자체를 올립니다. ***
+echo  내 사이트는 도우미 창의 [내 사이트 올리기] 를 쓰세요.
+echo.
+set "CONFIRM_KIT="
+set /p CONFIRM_KIT="  키트 폴더를 그래도 올리려면 YES 입력: "
+if /i not "!CONFIRM_KIT!"=="YES" goto :MAIN_MENU
+echo.
 call netlify deploy
 echo.
 pause
@@ -379,6 +386,9 @@ echo  This will put your code on the LIVE website.
 echo  (지금 폴더의 내용을 인터넷에 진짜로 공개합니다.)
 echo  Real visitors will see it right away.
 echo  (방문자가 곧바로 보게 됩니다.)
+echo.
+echo  *** 주의: 이 검은 창의 배포는 "키트 폴더" 자체를 올립니다. ***
+echo  내 사이트는 도우미 창의 [내 사이트 올리기] 를 쓰세요.
 echo.
 set "CONFIRM_PROD="
 set /p CONFIRM_PROD="  Type YES to deploy / 공개하려면 YES 입력: "

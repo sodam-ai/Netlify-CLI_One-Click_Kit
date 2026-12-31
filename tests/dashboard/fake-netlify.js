@@ -5,12 +5,14 @@ const argv = process.argv.slice(2);
 const log = process.env.KIT_FAKE_LOG;
 const list = (d, base = '') => fs.readdirSync(d, { withFileTypes: true })
   .flatMap((e) => (e.isDirectory() ? list(path.join(d, e.name), base + e.name + '/') : [base + e.name]));
-const seen = { argv, cwd: process.cwd() };
+const seen = { argv, cwd: process.cwd(), site: process.env.NETLIFY_SITE_ID || '' };
 if (argv[0] === 'deploy') {
   // what the real tool would be able to see and upload
-  seen.files = list(argv[argv.indexOf('--dir') + 1]).sort();
+  const after = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : '');
+  if (argv.includes('--no-build') && after('--dir')) seen.files = list(after('--dir')).sort();
+  if (after('--functions')) seen.functions = list(after('--functions')).sort();
   seen.near = fs.readdirSync('.').sort();
-  seen.toml = fs.readFileSync('netlify.toml', 'utf8');
+  seen.toml = fs.existsSync('netlify.toml') ? fs.readFileSync('netlify.toml', 'utf8') : '';
 }
 if (log) fs.appendFileSync(log, JSON.stringify(seen) + '\n');
 let ctl = {};
@@ -42,8 +44,26 @@ if (cmd === 'login') {
   out(['s1', 's2'].map((id) => ({ id, name, ssl_url: 'https://' + name + '.netlify.app' })));
 } else if (cmd === 'sites:list') {
   out([{ id: 's1', name: 'my-site', ssl_url: 'https://my-site.netlify.app', account_name: 'tester@example.com' }]);
+} else if (cmd === 'api' && argv[1] === 'listSiteDeploys') {
+  out([{ id: 'd1', state: 'ready', context: 'production', created_at: '2027-01-01T00:00:00Z', title: 'first', deploy_ssl_url: 'https://d1--my-site.netlify.app' }]);
+} else if (cmd === 'api' && argv[1] === 'searchSiteFunctions') {
+  out([{ functions: [{ name: 'hello' }, { n: 'bye' }] }]);
 } else if (cmd === 'api') {
   out([{ slug: 'team1', name: 'Team One' }]);
+} else if (cmd === 'env:list') {
+  out({ MODE: 'hidden-value-1', API_KEY: 'hidden-value-2' });
+} else if (cmd === 'env:set') {
+  console.log('Set environment variable ' + argv[argv.length - 2] + '=' + argv[argv.length - 1]);
+} else if (cmd === 'env:unset') {
+  console.log('Unset environment variable');
+} else if (cmd === 'logs') {
+  console.log('12:00 hello from function, contact tester@example.com');
+} else if (cmd === 'dev' || cmd === 'functions:serve') {
+  // a server with a child of its own, as the real one has
+  const child = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  console.log('child ' + child.pid);
+  console.log(cmd === 'dev' ? 'Local dev server ready: http://localhost:8888' : 'Functions server is listening on 9999');
+  setInterval(() => {}, 1000);
 } else if (cmd === 'sites:create') {
   out({ id: 'new-' + arg('--name'), name: arg('--name'), ssl_url: 'https://' + arg('--name') + '.netlify.app' });
 } else if (cmd === 'build') {
