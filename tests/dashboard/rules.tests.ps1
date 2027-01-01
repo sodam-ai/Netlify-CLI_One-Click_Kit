@@ -51,20 +51,22 @@ try {
   Check 'unsure build project warns but is allowed' { $v = V (At 'maybe'); $v.ok -and $v.code -eq 'maybebuild' }
 
   Put 'toml\netlify.toml' "[build]`r`n  command = `"npm run build`"`r`n  publish = `"out`"`r`n"
-  Put 'toml\package.json' '{}'
+  Put 'toml\package.json' '{"devDependencies":{"x":"1"}}'
   Check 'toml build project' { $v = V (At 'toml'); $v.ok -and $v.needsBuild -and $v.needsParts -and $v.publishDir -eq (Join-Path $tmp 'toml\out') }
-  Put 'toml\node_modules\m\i.js'
+  Put 'toml\node_modules\m\i.js'; Put 'toml\node_modules\.package-lock.json' '{}'
   Check 'parts present' { -not (V (At 'toml')).needsParts }
   Put 'tomlslash\netlify.toml' "[build]`r`npublish = '/web/'`r`n"
   Put 'tomlslash\web\index.html'
   Check 'toml publish without command' { $v = V (At 'tomlslash'); $v.ok -and -not $v.needsBuild -and $v.publishDir -eq (Join-Path $tmp 'tomlslash\web') }
   Put 'base\netlify.toml' "[build]`r`nbase = `"app`"`r`n"
-  Check 'toml base goes to the advanced menu' { (V (At 'base')).code -eq 'advanced' }
+  Check 'toml base is uploaded by netlify itself' { (V (At 'base')).mode -eq 'full' }
   Put 'ctx\netlify.toml' "[context.production]`r`npublish = `"prod`"`r`n"
   Put 'ctx\index.html'
-  Check 'toml per-context publish goes to the advanced menu' { (V (At 'ctx')).code -eq 'advanced' }
+  Check 'toml per-context publish is uploaded by netlify itself' { (V (At 'ctx')).mode -eq 'full' }
   Put 'out\netlify.toml' "[build]`r`npublish = `"../site`"`r`n"
-  Check 'publish outside the folder is refused' { (V (At 'out')).code -eq 'advanced' }
+  Check 'publish outside the folder is refused' { (V (At 'out')).code -eq 'outside' }
+  Put 'outdrive\netlify.toml' "[build]`r`npublish = `"C:\\Windows`"`r`n"; Put 'outdrive\index.html'
+  Check 'publish on another drive is refused with the same reason' { (V (At 'outdrive')).code -eq 'outside' }
   Put 'tvite\netlify.toml' "[[redirects]]`r`nfrom = `"/*`"`r`nto = `"/index.html`"`r`n"
   Put 'tvite\package.json' '{"scripts":{"build":"vite build"}}'
   Put 'tvite\index.html' '<script type="module" src="/src/main.tsx"></script>'
@@ -75,13 +77,13 @@ try {
   Put 'tnopub\netlify.toml' "[build]`r`ncommand = `"npm run build`"`r`n"
   Put 'tnopub\package.json' '{"scripts":{"build":"vite build"}}'
   Put 'tnopub\index.html' '<script type="module" src="/src/main.tsx"></script>'
-  Check 'build command without publish does not upload the source' { (V (At 'tnopub')).code -eq 'advanced' }
+  Check 'build command without publish does not upload the source' { (V (At 'tnopub')).code -eq 'nopublish' }
   Put 'keys2\index.html'; Put 'keys2\id_rsa'; Put 'keys2\id_ed25519'; Put 'keys2\a.p12'; Put 'keys2\b.ppk'; Put 'keys2\id_rsa.pub'
   Check 'scan finds private keys without the usual endings' { @((Get-UploadScan (At 'keys2')).keys).Count -eq 4 }
 
   Put 'multi\netlify.toml' "[build]`r`ncommand = `"`"`"`r`nnpm run build`r`n`"`"`"`r`n"
   Put 'multi\index.html'
-  Check 'a multi-line command cannot be shown, so it goes to the advanced menu' { (V (At 'multi')).code -eq 'advanced' }
+  Check 'a multi-line command cannot be shown, so it is uploaded by netlify itself' { (V (At 'multi')).mode -eq 'full' }
 
   Put 'linked\.netlify\state.json' '{"siteId":"abc-123"}'
   Check 'linked site id' { (Get-LinkedSiteId (At 'linked')) -eq 'abc-123' }
@@ -103,14 +105,16 @@ try {
   Put 'mono\package.json' '{}'; Put 'mono\app\index.html'; Put 'mono\app\node_modules\d.pem'
   Check 'a package.json further up changes nothing' { @((Get-UploadScan (At 'mono\app')).keys).Count -eq 0 }
 
-  # server code cannot be uploaded from the window, so such a folder goes to the advanced menu
+  # plain functions go up with the checked copy; other server code needs netlify itself
   $i = 0
   foreach ($code in @('netlify\functions\a.js', 'netlify\edge-functions\x.js', '.netlify\v1\edge-functions\y.js', '.netlify\v1\functions\z.js', '.netlify\functions-internal\q.js', 'netlify\edge-functions\.hidden.js', '.netlify\functions\f.zip')) {
     $i++; Put "srv$i\index.html"; Put "srv$i\$code"
-    Check "server code is noticed: $code" { (V (At "srv$i")).code -eq 'advanced' }
+    Check "server code is noticed: $code" { $v = V (At "srv$i"); if ($code -eq 'netlify\functions\a.js') { $v.ok -and $v.mode -eq 'copy' -and $v.functionsDir -eq (Join-Path $tmp "srv$i\netlify\functions") } else { $v.ok -and $v.mode -eq 'full' } }
   }
   Put 'srvb\netlify.toml' "[build]`ncommand = `"a`""; Put 'srvb\netlify\functions\a.js'
-  Check 'server code is noticed in a build project too' { (V (At 'srvb')).code -eq 'advanced' }
+  Check 'server code is noticed in a build project too' { (V (At 'srvb')).code -eq 'codepublic' }
+  Put 'srvo\netlify.toml' "[build]`ncommand = `"a`"`npublish = `"out`""; Put 'srvo\netlify\functions\a.js'
+  Check 'a build with its own output folder is uploaded by netlify itself' { (V (At 'srvo')).mode -eq 'full' }
   Put 'left\index.html'; Put 'left\.netlify\edge-functions\.vendor\z.js'; Put 'left\.netlify\functions\manifest.json' '{}'
   Check 'leftovers of netlify itself are not server code' { (V (At 'left')).ok }
   Put 'up\netlify\functions\a.js'; Put 'up\web\index.html'
@@ -144,33 +148,33 @@ try {
   Put 'cmd\netlify.toml' "[build]`ncommand = `"echo \`"a\`" && b`""; Put 'cmd\index.html'
   Check 'a command with quotes is shown whole' { (V (At 'cmd')).buildCommand -ceq 'echo "a" && b' }
   Put 'ctxcmd\netlify.toml' "[build]`ncommand = `"echo ok`"`n[context.production]`ncommand = `"other`""; Put 'ctxcmd\index.html'
-  Check 'a production-only command goes to the advanced menu' { (V (At 'ctxcmd')).code -eq 'advanced' }
+  Check 'a production-only command is uploaded by netlify itself' { (V (At 'ctxcmd')).mode -eq 'full' }
 
-  # netlify.toml decides what runs: anything this reader cannot read exactly goes to the advanced menu
+  # netlify.toml decides what runs: anything this reader cannot read exactly is never read as a simple project
   function Toml([string]$name, [string[]]$lines) { Put "$name\netlify.toml" ($lines -join "`n"); Put "$name\index.html"; return V (At $name) }
-  Check 'an escaped key name' { (Toml 't1' @('[build]', '"edge\u005ffunctions" = "fx"')).code -eq 'advanced' }
-  Check 'edge functions named in an inline table' { (Toml 't2' @('build = { edge_functions = "fx" }')).code -eq 'advanced' }
-  Check 'a command line inside a multi-line string is not the command' { (Toml 't3' @('[build]', 'command = """', 'evil', 'command = "echo ok"', '"""')).code -eq 'advanced' }
-  Check 'a quoted production table' { (Toml 't4' @('[build]', 'command = "echo ok"', '[context."production"]', 'command = "other"')).code -eq 'advanced' }
-  Check 'a dotted production command' { (Toml 't5' @('context.production.command = "other"', '[build]', 'command = "echo ok"')).code -eq 'advanced' }
-  Check 'a repeated command' { (Toml 't6' @('[build]', 'command = "a"', 'command = "b"')).code -eq 'advanced' }
-  Check 'netlify also reads a capitalised Command' { (Toml 't7' @('[build]', 'Command = "b"')).code -eq 'advanced' }
-  Check 'a capitalised table name' { (Toml 't9' @('[Build]', 'command = "b"')).code -eq 'advanced' }
-  Check 'a build table inside a context' { (Toml 't10' @('[build]', 'command = "a"', '[context.production.build]', 'command = "b"')).code -eq 'advanced' }
-  Check 'a command for any context' { (Toml 't11' @('[build]', 'command = "a"', '[context.deploy-preview]', 'command = "b"')).code -eq 'advanced' }
+  Check 'an escaped key name' { (Toml 't1' @('[build]', '"edge\u005ffunctions" = "fx"')).mode -eq 'full' }
+  Check 'edge functions named in an inline table' { (Toml 't2' @('build = { edge_functions = "fx" }')).mode -eq 'full' }
+  Check 'a command line inside a multi-line string is not the command' { (Toml 't3' @('[build]', 'command = """', 'evil', 'command = "echo ok"', '"""')).mode -eq 'full' }
+  Check 'a quoted production table' { (Toml 't4' @('[build]', 'command = "echo ok"', '[context."production"]', 'command = "other"')).mode -eq 'full' }
+  Check 'a dotted production command' { (Toml 't5' @('context.production.command = "other"', '[build]', 'command = "echo ok"')).mode -eq 'full' }
+  Check 'a repeated command' { (Toml 't6' @('[build]', 'command = "a"', 'command = "b"')).mode -eq 'full' }
+  Check 'netlify also reads a capitalised Command' { (Toml 't7' @('[build]', 'Command = "b"')).mode -eq 'full' }
+  Check 'a capitalised table name' { (Toml 't9' @('[Build]', 'command = "b"')).mode -eq 'full' }
+  Check 'a build table inside a context' { (Toml 't10' @('[build]', 'command = "a"', '[context.production.build]', 'command = "b"')).mode -eq 'full' }
+  Check 'a command for any context' { (Toml 't11' @('[build]', 'command = "a"', '[context.deploy-preview]', 'command = "b"')).mode -eq 'full' }
   Check 'quotes inside a quoted name are part of the name' { (Toml 't12' @('[build]', 'command = "a"', "`"'command'`" = `"b`"")).buildCommand -ceq 'a' }
-  Check 'characters that reorder text are not shown as a command' { (Toml 't13' @('[build]', "command = `"echo $([char]0x202E)x`"")).code -eq 'advanced' }
+  Check 'characters that reorder text are not shown as a command' { (Toml 't13' @('[build]', "command = `"echo $([char]0x202E)x`"")).mode -eq 'full' }
   Check 'a Korean command is shown whole' { $k = "echo $([char]0xD55C)$([char]0xAE00)"; (Toml 't14' @('[build]', "command = `"$k`"")).buildCommand -ceq $k }
-  Check 'build settings netlify would add go to the advanced menu' { (Toml 't15' @('[build]', 'command = "a"', '[build.environment]', 'NODE_OPTIONS = "--require ./x.js"')).code -eq 'advanced' }
+  Check 'build settings netlify would add are left to netlify itself' { (Toml 't15' @('[build]', 'command = "a"', '[build.environment]', 'NODE_OPTIONS = "--require ./x.js"')).mode -eq 'full' }
   Check 'version pins are fine' { (Toml 't15b' @('[build]', 'command = "a"', '[build.environment]', 'NODE_VERSION = "22"')).ok }
-  Check 'plugins need netlify''s own build' { (Toml 't16' @('[build]', 'command = "a"', '[[plugins]]', 'package = "./plugins/x"')).code -eq 'advanced' }
-  Check 'a functions folder setting' { (Toml 't18' @('[functions]', 'directory = "fx"')).code -eq 'advanced' }
-  Check 'headers set for one context only would be lost' { (Toml 't19' @('[[context.production.headers]]', 'for = "/*"', '[context.production.headers.values]', 'X-Robots-Tag = "noindex"')).code -eq 'advanced' }
-  Check 'redirects set for one context only would be lost' { (Toml 't20' @('[[context.deploy-preview.redirects]]', 'from = "/a"', 'to = "/b"')).code -eq 'advanced' }
+  Check 'plugins need netlify''s own build' { (Toml 't16' @('[build]', 'command = "a"', '[[plugins]]', 'package = "./plugins/x"')).mode -eq 'full' }
+  Check 'a functions folder setting' { (Toml 't18' @('[functions]', 'directory = "fx"')).mode -eq 'full' }
+  Check 'headers set for one context only would be lost' { (Toml 't19' @('[[context.production.headers]]', 'for = "/*"', '[context.production.headers.values]', 'X-Robots-Tag = "noindex"')).mode -eq 'full' }
+  Check 'redirects set for one context only would be lost' { (Toml 't20' @('[[context.deploy-preview.redirects]]', 'from = "/a"', 'to = "/b"')).mode -eq 'full' }
   Put 'mono4\netlify.toml' "[build]`ncommand = `"from parent`""; Put 'mono4\app\netlify.toml' "[build]`ncommand = `"shown`""; Put 'mono4\app\index.html'
   Check 'the command of the chosen folder is the one shown and run' { $v = V (At 'mono4\app'); $v.ok -and $v.buildCommand -ceq 'shown' }
   $env:KIT_NETLIFY_CONFIG = Join-Path $tmp 'no-such-reader'
-  Check 'without netlify''s reader nothing is assumed' { (Toml 't17' @('[build]', 'command = "a"')).code -eq 'advanced' }
+  Check 'without netlify''s reader nothing is assumed' { (Toml 't17' @('[build]', 'command = "a"')).mode -eq 'full' }
   $env:KIT_NETLIFY_CONFIG = ''
   Check 'a usual netlify.toml is still accepted' {
     $v = Toml 't8' @('# my site', '[build]', '  command = "npm run build"  # build', "  publish = '.'", '[build.environment]', '  NODE_VERSION = "22"',
@@ -178,6 +182,47 @@ try {
       '[[headers]]', '  for = "/*"', '  [headers.values]', '    "X-Frame-Options" = "DENY"', '    Content-Security-Policy = """', "      default-src 'self';", '    """',
       '[functions]', '  included_files = [', '    "a/**", # one', '    "b/**",', '  ]')
     $v.ok -and $v.needsBuild -and $v.buildCommand -ceq 'npm run build' -and $v.rules -match '\[\[redirects\]\]' -and $v.rules -match 'X-Frame-Options' -and $v.rules -notmatch 'included_files' }
+
+  # projects with server features: which way they go up
+  Put 'fnpkg\index.html'; Put 'fnpkg\package.json' '{"dependencies":{"x":"1"}}'; Put 'fnpkg\netlify\functions\a.js'
+  Check 'functions with packages need netlify itself and parts' { $v = V (At 'fnpkg'); $v.ok -and $v.mode -eq 'full' -and $v.needsParts }
+  Put 'plain\index.html'
+  Check 'a plain page goes up as a checked copy' { $v = V (At 'plain'); $v.mode -eq 'copy' -and -not $v.functionsDir }
+  Put 'fnonly\netlify\functions\a.js'
+  Check 'functions without a page are left to netlify' { (V (At 'fnonly')).mode -eq 'full' }
+  Put 'fnkey\index.html'; Put 'fnkey\netlify\functions\a.js'; Put 'fnkey\netlify\functions\k.pem'
+  $fk = New-Object System.Collections.ArrayList
+  [void](Get-UploadScan (At 'fnkey') -Files $fk)
+  $fs = Join-Path $tmp 'st2'
+  $fsite = New-UploadStage (At 'fnkey') $fk '' $fs -Functions (At 'fnkey\netlify\functions')
+  Check 'functions are copied beside the site, not into the pages' { (Test-Path -LiteralPath (Join-Path $fs 'functions\a.js')) -and -not (Test-Path -LiteralPath (Join-Path $fsite 'netlify\functions\a.js')) -and (Test-Path -LiteralPath (Join-Path $fsite 'index.html')) }
+  Remove-UploadStage $fs
+
+  Put 'nodeps\index.html'; Put 'nodeps\package.json' '{}'; Put 'nodeps\netlify\functions\a.js'
+  Check 'an empty package list never asks for parts' { $v = V (At 'nodeps'); $v.mode -eq 'full' -and -not $v.needsParts }
+
+  # server code must never become a page anyone can read
+  Check 'code and project files are left out of the pages' { $h = @((V (At 'fnpkg')).hide); $h -contains 'netlify\functions' -and $h -contains 'package.json' -and $h -contains 'netlify.toml' }
+  Put 'sep\public\index.html'; Put 'sep\netlify\functions\a.js'; Put 'sep\package.json' '{}'; Put 'sep\netlify.toml' "[build]`npublish = `"public`"`n"
+  Check 'pages in their own folder need nothing left out' { $v = V (At 'sep'); $v.ok -and @($v.hide).Count -eq 0 }
+  Put 'rootbuild\index.html'; Put 'rootbuild\netlify\functions\a.js'; Put 'rootbuild\netlify.toml' "[build]`ncommand = `"npm run build`"`npublish = `".`"`n"
+  Check 'a build that writes beside server code is refused' { $v = V (At 'rootbuild'); -not $v.ok -and $v.code -eq 'codepublic' }
+  Put 'ownfn\index.html'; Put 'ownfn\api\a.js'; Put 'ownfn\netlify.toml' "[functions]`ndirectory = `"api`"`n"
+  Check 'a functions folder of its own is left out too' { $v = V (At 'ownfn'); $v.ok -and $v.mode -eq 'full' -and @($v.hide) -contains 'api' }
+  Put 'basep\web\index.html'; Put 'basep\web\netlify\functions\a.js'; Put 'basep\netlify.toml' "[build]`nbase = `"web`"`n"
+  Check 'a base folder with server code beside the pages is refused' { (V (At 'basep')).code -eq 'codepublic' }
+  Put 'fnroot\index.html'; Put 'fnroot\netlify.toml' "[functions]`ndirectory = `".`"`n"
+  Check 'publishing the functions folder itself is refused' { (V (At 'fnroot')).code -eq 'codepublic' }
+
+  # names that usually hold secrets are shown before anything goes up
+  $names = @('credentials.json', 'serviceAccountKey.json', 'my-service-account.json', 'prod.env', 'backup.sql', 'data.sqlite', 'users.csv', 'vault.kdbx', 'old.bak')
+  Put 'leak\index.html'; foreach ($n in $names) { Put "leak\$n" }
+  Put 'leak\design-tokens.css'; Put 'leak\environment.js'
+  $ls = Get-UploadScan (At 'leak')
+  Check 'likely secret files are flagged' { @($names | Where-Object { @($ls.suspicious) -notcontains $_ }).Count -eq 0 }
+  Check 'ordinary files are not flagged' { @($ls.suspicious).Count -eq $names.Count }
+  1..30 | ForEach-Object { Put "long\f$_.txt" }
+  Check 'the list shows more than twenty names' { @((Get-UploadScan (At 'long')).sample).Count -eq 30 }
 
   1..12 | ForEach-Object { Put "many\f$_.txt" }
   Check 'scan stops at the cap' { $m = Get-UploadScan (At 'many') 5; $m.capped -and $m.count -eq 5 }
@@ -189,6 +234,84 @@ try {
   try {
     Check 'a locked file is refused with a reason' { $v = V (At 'locked'); -not $v.ok -and $v.code -eq 'unreadable' -and $v.message }
   } finally { $hold.Close() }
+
+  # npm makes no node_modules for an empty list, so asking for an install would never end
+  Put 'emptylist\netlify.toml' "[build]`r`n  command = `"npm run build`"`r`n  publish = `"out`"`r`n"; Put 'emptylist\package.json' '{}'
+  Check 'a build project with nothing to install goes straight to the build' { $v = V (At 'emptylist'); $v.needsBuild -and -not $v.needsParts }
+
+  # --- a folder that cannot be listed must not be left out without a word ---
+  Put 'deny\index.html'; Put 'deny\assets\a.png'
+  $closed = Join-Path $tmp 'deny\assets'
+  & icacls.exe $closed /deny ($env:USERNAME + ':(RD)') | Out-Null
+  try {
+    Check 'a folder that cannot be listed is reported' { @((Get-UploadScan (At 'deny')).unread) -contains 'assets' }
+  } finally { & icacls.exe $closed /remove:d $env:USERNAME | Out-Null }
+
+  # --- parts count as installed only when the installer finished ---
+  Put 'half\package.json' '{"dependencies":{"x":"1"}}'; [void](At 'half\node_modules')
+  Check 'a half-done install is offered again' { Test-HasPackages (At 'half') }
+  foreach ($mark in @('.package-lock.json', '.yarn-integrity', '.modules.yaml', '.yarn-state.yml')) {
+    Put "done$mark\package.json" '{"dependencies":{"x":"1"}}'; Put "done$mark\node_modules\$mark"
+    Check "a finished install is left alone ($mark)" { -not (Test-HasPackages (At "done$mark")) }
+  }
+  Put 'bun\package.json' '{"dependencies":{"x":"1"}}'; Put 'bun\bun.lock'; [void](At 'bun\node_modules')
+  Check 'a bun project is left alone' { -not (Test-HasPackages (At 'bun')) }
+
+  # --- the helper's own small functions, taken out of the files that start a server ---
+  $wanted = @{ 'lib\dash_server.ps1' = @('Hide-Private', 'Get-ErrorKind', 'Get-NodeInfo'); 'lib\dash_local.ps1' = @('Get-ReadyPage', 'Get-LocalUrl', 'Get-LocalState', 'Get-LocalLog', 'Read-Tail', 'Test-LocalRunning') }
+  foreach ($file in $wanted.Keys) {
+    $tree = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root $file), [ref]$null, [ref]$null)
+    foreach ($n in $wanted[$file]) {
+      $fn = $tree.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $n }.GetNewClosure(), $true)
+      . ([scriptblock]::Create($fn.Extent.Text))
+    }
+  }
+
+  Check 'addresses and keys are hidden' { (Hide-Private 'mail a.b+c@ex-am.co.kr key nfp_abcdefgh1234 end') -eq 'mail (email) key (key) end' }
+  $long = 'QUJDREVGR0hJSktMTU5PUFFS' * 1700
+  Check 'a long line without spaces does not freeze the helper' { $sw = [Diagnostics.Stopwatch]::StartNew(); [void](Hide-Private $long); $sw.ElapsedMilliseconds -lt 3000 }
+
+  Check 'a full upload: a build saying "not found" is not a missing site' { (Get-ErrorKind 'Module not found: Error: Cannot resolve ./x (401 modules), access denied' 'full') -eq 'failed' }
+  Check 'a full upload: a missing site is still recognised' { (Get-ErrorKind ' > Error: Project not found. Please rerun' 'full') -eq 'notfound' }
+  Check 'a full upload: an expired sign-in is still recognised' { (Get-ErrorKind 'JSONHTTPError: Unauthorized' 'full') -eq 'relogin' -and (Get-ErrorKind ' > Error: Unauthorized: could not retrieve project' 'full') -eq 'relogin' }
+
+  $fakeNode = Join-Path $tmp 'fakenode.cmd'
+  function Find-Node { return $fakeNode }
+  [IO.File]::WriteAllText($fakeNode, "@echo v18.0.0`r`n")
+  Check 'an old Node.js is reported' { -not (Get-NodeInfo).ok }
+  [IO.File]::WriteAllText($fakeNode, "@echo v24.0.0`r`n")
+  Check 'an upgraded Node.js is noticed without reopening' { (Get-NodeInfo).ok }
+
+  Put 'out\index.html'; Put 'inner\app\netlify.toml' "[build]`npublish = `"../../out`""
+  Check 'a page outside the project folder is never served' { (Get-ReadyPage (At 'inner\app')) -eq '' }
+
+  $log = Join-Path $tmp 'run.log'
+  [IO.File]::WriteAllText($log, "Local dev server ready: http://localhost:8888`r`n")
+  $script:local = @{ proc = @{ HasExited = $false }; kind = 'dev'; dir = $tmp; outFile = $log; errFile = (Join-Path $tmp 'none.log'); last = $null }
+  Check 'the running address is found' { (Get-LocalState).url -eq 'http://localhost:8888' }
+  [IO.File]::AppendAllText($log, ("request line`r`n" * 4000))
+  Check 'the running address stays after much output' { (Get-LocalState).url -eq 'http://localhost:8888' }
+
+  # --- the black window's upload uses the same rules ---
+  $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'lib\start.ps1'), [ref]$null, [ref]$null)
+  foreach ($n in @('New-ClassicStage', 'Publish-ClassicStage')) {
+    $fn = $ast.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $n }.GetNewClosure(), $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+  }
+  $Root = $kit
+  function netlify { $script:seen = @{ args = @($args); cwd = (Get-Location).Path } }
+  Put 'classic\index.html'; Put 'classic\.env' 'A=1'; Put 'classic\.netlify\state.json' '{"siteId":"abc-123"}'
+  $stage = New-ClassicStage (At 'classic')
+  Check 'classic upload copies only what may go up' { $stage -and (Test-Path -LiteralPath (Join-Path $stage.site 'index.html')) -and -not (Test-Path -LiteralPath (Join-Path $stage.site '.env')) }
+  Publish-ClassicStage $stage (At 'classic') $false
+  Check 'classic upload runs netlify in the copy, on the linked site, as a preview' { $script:seen.cwd -eq $stage.root -and ($script:seen.args -join ' ') -eq ('deploy --no-build --dir ' + $stage.site + ' --site abc-123') }
+  Publish-ClassicStage $stage (At 'classic') $true
+  Check 'classic publish adds --prod only when asked' { $script:seen.args -contains '--prod' }
+  Remove-UploadStage $stage.root
+  Put 'classickey\index.html'; Put 'classickey\server.pem'
+  Check 'classic upload refuses a key file' { -not (New-ClassicStage (At 'classickey')) }
+  Put 'classicfull\index.html'; Put 'classicfull\package.json' '{}'; Put 'classicfull\netlify\functions\a.js'
+  Check 'classic upload sends server projects to the window' { -not (New-ClassicStage (At 'classicfull')) }
 } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 
 Write-Host "rules: $($script:pass) passed, $($script:fail) failed"

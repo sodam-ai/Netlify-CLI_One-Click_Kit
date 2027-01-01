@@ -27,7 +27,7 @@ function world(label) {
   const prefix = dir('prefix'), fakebin = dir('fakebin'), nodehome = dir('nodehome');
   const cli = path.join(prefix, 'node_modules', 'netlify-cli', 'bin', 'run.js');
   const npm = ['@echo off', 'if "%1"=="-v" echo 11.0.0& exit /b 0', 'if "%1"=="config" echo %npm_config_prefix%& exit /b 0',
-    'if "%1"=="uninstall" goto :UN', 'if "%1"=="run" goto :B', 'if "%2"=="-g" if exist "%KIT_FAKE_NPMFAIL%" exit /b 1', 'if "%2"=="-g" goto :G', 'md node_modules 2>nul', 'exit /b 0', ':B', '"%KIT_NODE_REAL%" "%KIT_FAKE_JS%" build', 'exit /b %errorlevel%', ':G',
+    'if "%1"=="uninstall" goto :UN', 'if "%1"=="run" goto :B', 'if "%2"=="-g" if exist "%KIT_FAKE_NPMFAIL%" exit /b 1', 'if "%2"=="-g" goto :G', 'md node_modules 2>nul', 'echo {}>node_modules\\.package-lock.json', 'exit /b 0', ':B', '"%KIT_NODE_REAL%" "%KIT_FAKE_JS%" build', 'exit /b %errorlevel%', ':G',
     'md "%npm_config_prefix%\\node_modules\\netlify-cli\\bin" 2>nul',
     'copy /y "%KIT_FAKE_JS%" "%npm_config_prefix%\\node_modules\\netlify-cli\\bin\\run.js" >nul',
     '> "%npm_config_prefix%\\netlify.cmd" echo @"%KIT_NODE_REAL%" "%npm_config_prefix%\\node_modules\\netlify-cli\\bin\\run.js" %%*',
@@ -65,7 +65,7 @@ async function open(w, screen) {
   for (let i = 0; i < 200 && !fs.existsSync(ready); i++) await sleep(100);
   const [port, token] = fs.readFileSync(ready, 'utf8').split(' ');
   const profile = w.dir('edge-' + screen);
-  const edge = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run',
+  const edge = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--disable-extensions',
     '--no-default-browser-check', 'about:blank'], { stdio: 'ignore' });
   const portFile = path.join(profile, 'DevToolsActivePort');
   for (let i = 0; i < 200 && !fs.existsSync(portFile); i++) await sleep(100);
@@ -78,7 +78,12 @@ async function open(w, screen) {
   ws.onmessage = (m) => {
     const d = JSON.parse(m.data);
     if (d.id && waiting.has(d.id)) { waiting.get(d.id)(d.result); waiting.delete(d.id); }
-    if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.text + ' ' + (d.params.exceptionDetails.exception || {}).description);
+    if (d.method === 'Runtime.exceptionThrown') {
+      const e = d.params.exceptionDetails, x = e.exception || {};
+      const fields = ((x.preview || {}).properties || []).map((q) => q.name + '=' + q.value).join(',');
+      const at = ((e.stackTrace || {}).callFrames || []).slice(0, 4).map((c) => c.functionName + ':' + c.lineNumber).join('<');
+      errors.push(e.text + ' ' + x.description + ' {' + fields + '} ' + at);
+    }
     if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error' && !/favicon/.test(d.params.entry.url || '')) errors.push(d.params.entry.text);
   };
   const send = (method, params = {}) => new Promise((r) => { waiting.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
@@ -139,8 +144,11 @@ async function main() {
   check('choosing a folder goes straight to the target screen', await p.until('target'));
   check('target screen has nothing to type', (await p.typing()) === 0);
   check('target screen fits 400', await p.shot('target-400.png', 400));
+  await p.js(`window.__real = window.fetch; window.fetch = (u, o) => u === '/api/run' ? new Promise((r) => setTimeout(r, 1500)).then(() => window.__real(u, o)) : window.__real(u, o)`);
   await p.click('preview');
+  check('the upload screen says to keep the window open', (await p.until('working')) && /창을 닫지 마세요/.test(await p.text()));
   check('preview result', await p.until('result'));
+  await p.js('window.fetch = window.__real');
   check('preview address shown', /d1--my-site\.netlify\.app/.test(await p.text()));
   check('result screenshot', await p.shot('result-760.png', 760));
   await p.click('republish');
@@ -163,7 +171,7 @@ async function main() {
   await p.click('home'); await p.until('home');
   fs.rmSync(site, { recursive: true, force: true });
   w.put(path.join(site, 'netlify.toml'), '[build]\r\ncommand = "npm run build"\r\npublish = "out"\r\n');
-  w.put(path.join(site, 'package.json'), '{}');
+  w.put(path.join(site, 'package.json'), '{"devDependencies":{"x":"1"}}');
   await p.click('deploy');
   check('a build project asks before running anything', (await p.until('runcheck')) && /npm run build/.test(await p.text()));
   check('run check screen fits 400', await p.shot('runcheck-400.png', 400));
@@ -237,6 +245,66 @@ async function main() {
   await p.click('sites');
   check('no internet shows the error screen', (await p.until('error')) && /인터넷/.test(await p.text()));
   check('error screen fits 400', await p.shot('error-400.png', 400));
+  // 7b. looking after a site: every screen opens, a removal asks first
+  fs.writeFileSync(w.ctl, '{}');
+  await p.click('home'); await p.until('home');
+  await p.click('sites'); await p.until('sites');
+  await p.click('manage');
+  check('manage screen', (await p.until('manage')) && (await p.has('env')) && (await p.has('logs')));
+  check('manage screen fits 400', await p.shot('manage-400.png', 400));
+  await p.click('env');
+  check('env names are shown, values are not', (await p.until('env')) && /API_KEY/.test(await p.text()) && !/hidden-value/.test(await p.text()));
+  check('env screen fits 400', await p.shot('env-400.png', 400));
+  const unsets = () => w.calls().filter((c) => c.argv[0] === 'env:unset').length;
+  await p.click('env-remove');
+  check('removing a value asks first', (await p.until('ask')) && unsets() === 0);
+  await p.click('yes');
+  check('after yes it is removed and the list returns', (await p.until('env')) && unsets() === 1);
+  await p.js('document.querySelector(\'[data-id="env-name"]\').value="NEW_ONE"; document.querySelector(\'[data-id="env-value"]\').value="v1"');
+  await p.click('env-save');
+  await sleep(300);
+  check('a new value is saved', (await p.until('env')) && w.calls().filter((c) => c.argv[0] === 'env:set').length === 1);
+  for (const [id, name, pattern] of [['deploys', 'deploys', /완료/], ['functions', 'functions', /hello/], ['logs', 'logs', /hello from function/]]) {
+    await p.click('back'); await p.until('manage');
+    await p.click(id);
+    check(name + ' screen', (await p.until(name)) && pattern.test(await p.text()));
+    check(name + ' screen fits 400', await p.shot(name + '-400.png', 400));
+  }
+
+  // 7c. running on this PC: a yes, a running server with its address, stop
+  await p.click('home'); await p.until('home');
+  fs.rmSync(site, { recursive: true, force: true });
+  w.put(path.join(site, 'index.html'));
+  const runs = () => w.calls().filter((c) => c.argv[0] === 'dev').length;
+  await p.click('local');
+  check('local run asks what to do before running', (await p.until('local')) && runs() === 0);
+  check('local screen fits 400', await p.shot('local-400.png', 400));
+  await p.click('local-dev');
+  check('running screen', await p.until('running'));
+  for (let i = 0; i < 100 && !(await p.js('!document.querySelector(\'[data-id="local-open"]\').hidden')); i++) await sleep(100);
+  check('address can be opened', await p.js('!document.querySelector(\'[data-id="local-open"]\').hidden'));
+  check('running screen fits 400', await p.shot('running-400.png', 400));
+  await p.click('home'); await p.until('home');
+  check('home shows that something is running', /실행 중인 서버 보기/.test(await p.text()));
+  await p.click('local'); await p.until('running');
+  await p.click('local-stop');
+  for (let i = 0; i < 100 && !/중지했어요/.test(await p.text()); i++) await sleep(100);
+  check('stopped', /중지했어요/.test(await p.text()));
+
+  // 7d. a project netlify has to run in: nothing happens before the trust answer
+  await p.click('home'); await p.until('home');
+  w.put(path.join(site, 'package.json'), '{}');
+  w.put(path.join(site, 'netlify', 'functions', 'a.js'));
+  const sent = () => w.calls().filter((c) => c.argv[0] === 'deploy').length;
+  const before7d = sent();
+  await p.click('deploy');
+  check('trust question first', (await p.until('fullcheck')) && sent() === before7d);
+  check('trust screen fits 400', await p.shot('fullcheck-400.png', 400));
+  await p.click('trust');
+  check('then the target screen', await p.until('target'));
+  await p.click('preview');
+  check('and it uploads', (await p.until('result')) && sent() === before7d + 1);
+
   check('no script errors (first world)', p.errors.length === 0, p.errors.join(' | '));
   await p.close();
 
@@ -260,6 +328,51 @@ async function main() {
   fs.rmSync(w.env.KIT_FAKE_NPMFAIL);
   await p.click('retry');
   check('retry installs the tool', (await p.until('home')) && fs.existsSync(w.cli) && p.clicks === 1);
+  await p.close();
+
+  // 8c. things that go wrong must say so
+  w = world('edges');
+  w.logIn();
+  w.installCli();
+  p = await open(w, 'home');
+  await p.until('home');
+  const slow = (path, ms) => p.js(`window.__real = window.__real || window.fetch; window.fetch = (u, o) => u === '${path}' ? new Promise((r) => setTimeout(r, ${ms})).then(() => window.__real(u, o)) : window.__real(u, o)`);
+  const plain = () => p.js('window.fetch = window.__real || window.fetch');
+  await p.js(`window.__real = window.fetch; window.fetch = (u, o) => u === '/api/run' ? Promise.resolve(new Response('{"err":"server"}', { status: 500 })) : window.__real(u, o)`);
+  await p.click('sites');
+  check('a broken reply ends as an error, not an endless wait', (await p.until('error', 10000)) && /도우미가 요청을 처리하지 못했어요/.test(await p.text()));
+  await plain();
+
+  await p.click('home'); await p.until('home');
+  await p.click('sites'); await p.until('sites');
+  await p.click('manage'); await p.until('manage');
+  await p.click('env'); await p.until('env');
+  check('team values are shown apart, without a delete button', /팀 전체에 설정된 값/.test(await p.text()) && /TEAM_WIDE/.test(await p.text()) && (await p.js('document.querySelectorAll(\'[data-id="env-remove"]\').length')) === 2);
+  const pasted = await p.js(`(()=>{const v=document.querySelector('[data-id="env-value"]'); const data=new DataTransfer(); data.setData('text','line1\\nline2'); const e=new ClipboardEvent('paste',{clipboardData:data,cancelable:true,bubbles:true}); v.dispatchEvent(e); return e.defaultPrevented;})()`);
+  check('a value with several lines is not silently flattened', pasted === true && /줄바꿈이 사라져요/.test(await p.text()));
+  await p.js('document.querySelector(\'[data-id="env-name"]\').value="MODE"; document.querySelector(\'[data-id="env-value"]\').value="v2"');
+  await p.click('env-save');
+  check('overwriting says every environment changes', (await p.until('ask')) && /모두 새 값으로/.test(await p.text()));
+  await p.click('no'); await p.until('env');
+
+  // pressing on while the home screen is still loading must keep the newer screen
+  await p.click('back'); await p.until('manage');
+  await slow('/api/local', 1500);
+  await p.click('home');
+  await sleep(300);
+  await p.click('env');
+  await sleep(3000);
+  check('a late home screen does not cover the screen chosen after it', (await p.view()) === 'env', await p.view());
+  await plain();
+
+  await p.click('home'); await p.until('home');
+  await p.click('sites'); await p.until('sites');
+  fs.writeFileSync(w.ctl, '{"nameTaken":true}');
+  await p.click('new-site'); await p.until('newsite');
+  await p.click('create');
+  check('a name changed by Netlify is told', (await p.until('created')) && /이미 쓰는 이름/.test(await p.text()));
+  check('new name notice fits 400', await p.shot('created-400.png', 400));
+  check('no script errors (edges)', p.errors.length === 0, p.errors.join(' | '));
   await p.close();
 
   // 9. no Node.js: one click installs it and everything continues

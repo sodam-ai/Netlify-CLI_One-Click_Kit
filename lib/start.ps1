@@ -127,9 +127,62 @@ function Show-Menu {
 #   - 배포/사이트 만들기 등 폴더에 따라 달라지는 작업은 '전체 메뉴(RUN.bat)'로 안전 위임
 # ---------------------------------------------------------------------
 # ---------------------------------------------------------------------
-#  안전한 배포: 폴더가 웹사이트인지 먼저 확인 + 미리보기/진짜공개 분리 + YES 게이트
-#  (배포는 되돌릴 수 없는 '공개'라, 엉뚱한 폴더 공개를 막는 것이 핵심)
+#  안전한 배포: 도우미 창과 같은 검사를 하고, 검사한 복사본만 올립니다
+#  (netlify 는 고른 폴더 안에서 실행하지 않습니다)
 # ---------------------------------------------------------------------
+. (Join-Path $LibDir 'dash_rules.ps1')
+
+# 배포할 폴더 묻기. 취소하면 $null
+function Read-DeployTarget {
+    Write-Host ''
+    Write-Host '  웹사이트 폴더를 끌어다 놓거나 경로를 붙여넣고 Enter.' -ForegroundColor Gray
+    Write-Host '  (그냥 Enter 치면 취소합니다.)' -ForegroundColor Gray
+    $p = [string](Read-Host '  웹사이트 폴더 경로')
+    $p = $p.Trim().Trim('"')
+    if (-not $p) { return $null }
+    return $p
+}
+
+# 검사를 통과하면 올릴 복사본을 만들어 돌려줍니다. 아니면 이유를 보여주고 $null
+function New-ClassicStage([string]$target) {
+    $v = Test-DeployFolder $target $Root
+    if (-not $v.ok) { Write-Host ('  ' + $v.message) -ForegroundColor Yellow; return $null }
+    if ($v.mode -eq 'full' -or $v.needsBuild -or $v.functionsDir) {
+        Write-Host '  빌드나 서버 기능이 있는 프로젝트예요. 도우미 창의 [내 사이트 올리기] 를 써 주세요.' -ForegroundColor Yellow
+        return $null
+    }
+    $files = New-Object System.Collections.ArrayList
+    $scan = Get-UploadScan $v.publishDir -Project (Get-FullDir $target) -Files $files
+    $blocked = @($scan.links) + @($scan.keys)
+    if ($blocked.Count) { Write-Host ('  올리면 안 되는 파일이 있어요: ' + ($blocked -join ', ')) -ForegroundColor Red; return $null }
+    if (@($scan.unread).Count) { Write-Host ('  열 수 없는 폴더가 있어 올리지 않았어요: ' + (@($scan.unread) -join ', ')) -ForegroundColor Red; return $null }
+    if ($scan.count -eq 0 -or $scan.capped) { Write-Host '  올릴 파일이 없거나 너무 많아요.' -ForegroundColor Yellow; return $null }
+    if (@($scan.suspicious).Count) {
+        Write-Host ('  비밀 정보일 수 있는 파일: ' + (@($scan.suspicious) -join ', ')) -ForegroundColor Yellow
+        if ((Read-Host '  그래도 올리려면 대문자로 YES') -cne 'YES') { return $null }
+    }
+    $stage = Join-Path ([IO.Path]::GetTempPath()) ('nfk-classic-' + [guid]::NewGuid().ToString('N'))
+    try { $site = New-UploadStage $v.publishDir $files $v.rules $stage }
+    catch { Write-Host '  파일을 읽을 수 없어요. 쓰고 있는 프로그램을 닫아 주세요.' -ForegroundColor Yellow; Remove-UploadStage $stage; return $null }
+    return @{ root = $stage; site = $site }
+}
+
+function Publish-ClassicStage($stage, [string]$target, [bool]$prod) {
+    $a = @('deploy', '--no-build', '--dir', $stage.site)
+    $id = [string](Get-LinkedSiteId (Get-FullDir $target))
+    if ($id -match '^[A-Za-z0-9-]+$') { $a += @('--site', $id) }
+    if ($prod) { $a += '--prod' }
+    Push-Location -LiteralPath $stage.root
+    try { & netlify @a } finally { Pop-Location }
+    # 방금 고른 사이트를 기억해 두면 다음에 다시 묻지 않습니다
+    $made = Join-Path $stage.root '.netlify\state.json'
+    $keep = Join-Path $target '.netlify\state.json'
+    if ((Test-Path -LiteralPath $made) -and -not (Test-Path -LiteralPath $keep)) {
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $keep))
+        Copy-Item -LiteralPath $made -Destination $keep
+    }
+}
+
 function Invoke-Deploy {
     param([string]$PresetTarget = '')
     if (-not (Is-LoggedIn)) {
@@ -137,71 +190,28 @@ function Invoke-Deploy {
         Write-Host '  배포하려면 먼저 로그인이 필요해요. [1] 로그인 부터 해주세요.' -ForegroundColor Yellow
         Pause-Key; return
     }
+    $target = if ($PresetTarget) { $PresetTarget } else { Read-DeployTarget }
+    if (-not $target) { Write-Host '  배포를 취소했습니다.' -ForegroundColor Gray; Pause-Key; return }
 
-    # 1) 배포할 폴더 정하기 - 웹사이트 파일이 있는지 확인 (이 키트 폴더엔 보통 없음)
-    $target = $Root
-    if ($PresetTarget -ne '') { $target = $PresetTarget }   # 연습 배포 등: 폴더를 미리 지정 (폴더 묻기 생략)
-    $marks = @('index.html','netlify.toml','package.json','_site','dist','public','build')
-    $looksWeb = $false
-    foreach ($m in $marks) { if (Test-Path (Join-Path $target $m)) { $looksWeb = $true; break } }
-
-    if (($PresetTarget -eq '') -and (-not $looksWeb)) {
-        Write-Host ''
-        Write-Host '  [확인] 지금 폴더에는 웹사이트 파일이 안 보입니다.' -ForegroundColor Yellow
-        Write-Host ('         폴더: {0}' -f $target) -ForegroundColor DarkGray
-        Write-Host '  배포는 "내 웹사이트 파일이 있는 폴더"에서 해야 합니다.' -ForegroundColor Yellow
-        Write-Host ''
-        Write-Host '  웹사이트 폴더를 끌어다 놓거나 경로를 붙여넣고 Enter.' -ForegroundColor Gray
-        Write-Host '  (그냥 Enter 치면 취소합니다.)' -ForegroundColor Gray
-        $p = Read-Host '  웹사이트 폴더 경로'
-        if ($null -eq $p) { $p = '' }
-        $p = $p.Trim().Trim('"')
-        if ($p -eq '') { Write-Host '  배포를 취소했습니다.' -ForegroundColor Gray; Pause-Key; return }
-        if (-not (Test-Path $p)) { Write-Host '  그 폴더를 찾을 수 없어요. 경로를 다시 확인해주세요.' -ForegroundColor Yellow; Pause-Key; return }
-        $target = $p
-    }
-
-    # 2) 미리보기 vs 진짜 공개 선택
-    $dStatus = @(
-        @{ Text = '' },
-        @{ Text = ('  배포할 폴더: {0}' -f $target); Color = 'DarkCyan' },
-        @{ Text = '' }
-    )
+    $dStatus = @( @{ Text = '' }, @{ Text = ('  배포할 폴더: {0}' -f $target); Color = 'DarkCyan' }, @{ Text = '' } )
     $dItems = @(
         @{ Key = '1'; Text = '미리보기 배포   (임시 주소, 진짜 사이트는 그대로 - 안전)'; Color = 'Green';    Mark = '   <- 추천'; Help = '임시 주소로만 올려 나 혼자 확인합니다. 진짜 사이트는 안 바뀌어 안전합니다. 연습은 항상 이것!' },
         @{ Key = '2'; Text = '진짜 공개 배포  (방문자가 바로 보게 됨 - 주의)';           Color = 'Red';      Mark = ''; Help = '주의! 누구나 볼 수 있게 진짜로 공개합니다. 확실할 때만, 대문자 YES 를 입력해야 진행됩니다.' },
         @{ Key = '0'; Text = '취소'; Color = 'DarkGray'; Mark = ''; Help = '배포를 하지 않고 돌아갑니다.' }
     )
-    $d = Show-Menu -Title 'Netlify - 인터넷에 올리기 (배포)' -StatusLines $dStatus -Items $dItems -RecKey '1'
-    if ($null -eq $d) { $d = '' }
-
-    switch ($d.Trim()) {
-        '1' {
-            Write-Host ''
-            Write-Host '  미리보기로 올립니다. 임시 주소(Draft URL)가 나오면 그 주소로 확인하세요.' -ForegroundColor Gray
-            Write-Host ''
-            Push-Location $target
-            & netlify deploy
-            Pop-Location
-            Pause-Key
-        }
-        '2' {
-            Write-Host ''
-            Write-Host '  *** 주의: 진짜 공개 배포 ***' -ForegroundColor Red
-            Write-Host '  지금 폴더의 내용이 인터넷에 공개되어 방문자가 바로 보게 됩니다.' -ForegroundColor Yellow
-            Write-Host ('  폴더: {0}' -f $target) -ForegroundColor DarkGray
-            Write-Host ''
-            $yes = Read-Host '  정말 공개하려면 대문자로 YES 를 입력하세요'
-            if ($yes -cne 'YES') { Write-Host '  취소했습니다. (YES 가 아니라서 진행하지 않음)' -ForegroundColor Gray; Pause-Key; return }
-            Write-Host ''
-            Write-Host '  진짜 공개 배포를 진행합니다...' -ForegroundColor Yellow
-            Push-Location $target
-            & netlify deploy --prod
-            Pop-Location
-            Pause-Key
-        }
-        default { return }
+    $d = ([string](Show-Menu -Title 'Netlify - 인터넷에 올리기 (배포)' -StatusLines $dStatus -Items $dItems -RecKey '1')).Trim()
+    if ($d -ne '1' -and $d -ne '2') { return }
+    if ($d -eq '2') {
+        Write-Host ''
+        Write-Host '  *** 주의: 진짜 공개 배포 ***' -ForegroundColor Red
+        Write-Host '  지금 폴더의 내용이 인터넷에 공개되어 방문자가 바로 보게 됩니다.' -ForegroundColor Yellow
+        if ((Read-Host '  정말 공개하려면 대문자로 YES 를 입력하세요') -cne 'YES') { Write-Host '  취소했습니다.' -ForegroundColor Gray; Pause-Key; return }
     }
+    $stage = New-ClassicStage $target
+    if (-not $stage) { Pause-Key; return }
+    Write-Host ''
+    try { Publish-ClassicStage $stage $target ($d -eq '2') } finally { Remove-UploadStage $stage.root }
+    Pause-Key
 }
 
 # ---------------------------------------------------------------------
