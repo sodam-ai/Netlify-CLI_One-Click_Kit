@@ -83,7 +83,7 @@ Double-click `시작하기.bat` and an **app-like window** opens.
 
 ## 4. Download & unblock
 
-**Where to get it:** download **Source code (zip)** of the latest version (`v1.1.0`) from [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases).
+**Where to get it:** download **Source code (zip)** of the version marked **Latest** from [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases).
 
 Windows sometimes **locks** files downloaded from the internet. Just unblock them.
 
