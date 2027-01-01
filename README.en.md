@@ -14,7 +14,7 @@ Double-click `시작하기.bat` ("Start here") and a **helper window** opens.
 | Cost of the kit | Free (Apache License 2.0) |
 | Cost of the Netlify service | A free plan exists. See [Cost](#44-cost-free-and-paid) for limits |
 | Made by | SoDam AI Studio. An **independent tool, not affiliated with or endorsed by Netlify, Inc.** |
-| What this guide describes | Version `v1.1.0` (2027-01-01). Take it from [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) if `v1.1.0` is listed there; if it is not (not published yet), use **Code → Download ZIP**. The older `v1.0.0` ZIP **does not include** later features and **security fixes** |
+| What this guide describes | Version `v1.1.0` (2027-01-01). Available under [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases). The older `v1.0.0` ZIP **does not include** later features and **security fixes** |
 
 **Where should I start?**
 
@@ -147,7 +147,7 @@ The kit, netlify-cli, and Node.js themselves are free.
 
 1. Open the repository: <https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit>
 2. Click the green **Code** button → **Download ZIP**.
-   - If **`v1.1.0`** is listed under [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases), its **Source code (zip)** works too. Do not use the older `v1.0.0`: it lacks the security fixes.
+   - Or download **Source code (zip)** of **`v1.1.0`** from [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases). Do not use the older `v1.0.0`: it lacks the security fixes.
 3. **Right-click the ZIP → Properties → check "Unblock" near the bottom → OK.** (If there is no such checkbox, skip this.)
 4. **Right-click the ZIP → Extract All.** Prefer a folder path without symbols such as `&`.
 5. **Check:** the extracted folder should contain `시작하기.bat` and `lib\dashboard.html`. If `lib\dashboard.html` is missing, you have an older version without the helper window.
@@ -760,9 +760,16 @@ flowchart LR
 
 ## 20. Update history
 
-Compiled from Git commits, pull requests and releases. Click to expand. `v1.0.0` is published under Releases; check there whether `v1.1.0` has been published. `v1.1.0` contains everything from PR #6 to #15 made after `v1.0.0`.
+Compiled from Git commits, pull requests and releases. Click to expand. The versions published under Releases are `v1.0.0` and `v1.1.0`. `v1.1.0` contains everything from PR #6 to #15 made after `v1.0.0`.
 
 <details open>
+<summary><b>2027-01-01 · guide additions (after v1.1.0; no program change)</b></summary>
+
+- Beginner guide (Korean and English, PDFs included): where to download, the note that running locally passes environment variables on, and the extract-ZIP message; the description of left-out files is corrected
+- README: updated now that `v1.1.0` is published
+</details>
+
+<details>
 <summary><b>2027-01-01 · v1.1.0 — one file to run (PR #15)</b></summary>
 
 - Changed: the only file you run is `시작하기.bat`. `INSTALL.bat`, `RUN.bat`, `UNINSTALL.bat` and `lib\open_dashboard.bat` were removed
