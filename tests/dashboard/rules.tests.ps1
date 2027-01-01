@@ -290,6 +290,33 @@ try {
   Put 'b7\web\index.html'; Put 'b7\netlify.toml' "[build]`nbase = `"web`"`n"; Put 'b7\web\netlify.toml' "[[headers]]`nfor = `"/*`"`n[headers.values]`nX-A = `"1`"`n"
   Check 'a second netlify.toml with only headers is fine' { (V (At 'b7')).ok }
 
+  # names the whole-folder walk passes over are looked at on their own
+  Put 'b8\index.html'; Put 'b8\.x\server.pem'; Put 'b8\netlify.toml' "[build]`nbase = `".x`"`n"
+  Check 'a dot base folder with no publish line is checked' { @((Scan 'b8').keys).Count -eq 1 }
+  Put 'b9\index.html'; Put 'b9\web\node_modules\site\server.pem'; Put 'b9\netlify.toml' "[build]`nbase = `"web`"`npublish = `"node_modules/site`"`n"
+  Check 'a publish folder under node_modules inside base is checked' { @((Scan 'b9').keys).Count -eq 1 }
+  Put 'b10\index.html'; Put 'b10\node_modules\app\server.pem'; Put 'b10\netlify.toml' "[build]`nbase = `"node_modules/app`"`n"
+  Check 'a base folder under node_modules is checked' { @((Scan 'b10').keys).Count -eq 1 }
+  Put 'b11\web\index.html'; Put 'b11\netlify.toml' "[build]`nbase = `"web`"`n"; Put 'b11\web\netlify.toml' "[functions]`ndirectory = `"../other`"`n"
+  Check 'a second netlify.toml in base naming a functions folder is refused' { (V (At 'b11')).code -eq 'base' }
+  Put 'git\fx\index.html'; Put 'git\fx\netlify.toml' "[functions]`ndirectory = `"../shared`"`n"
+  Check 'a functions folder above a folder inside a git project is refused' { (V (At 'git\fx')).code -eq 'base' }
+  Put 'git\fx2\index.html'; Put 'git\fx2\netlify.toml' "[functions]`ndirectory = `"api`"`n"
+  Check 'its own functions folder is still fine' { (V (At 'git\fx2')).ok }
+
+  # what the kit could not read itself is not handed to netlify's own upload
+  Put 'un\index.html'; Put 'un\netlify.toml' "[build]`ncommand = `"a`"`ncommand = `"b`"`n"
+  Check 'an upload with unread settings is refused' {
+    $d = At 'un'; $no = Test-DeployReady ([pscustomobject]@{ trust = 'YES' }) (V $d) $d
+    $no.body.err -eq 'folder' -and $no.body.message -match 'netlify\.toml' }
+
+  # netlify serves from the base folder: a link there leaves the chosen folder just the same
+  Put 'j2\outside\index.html'; Put 'j2\site\index.html'; Put 'j2\site\web\keep.txt'
+  Put 'j2\site\netlify.toml' "[build]`nbase = `"web`"`npublish = `"dist`"`n"
+  [void](New-Item -ItemType Junction -Path (Join-Path $tmp 'j2\site\web\dist') -Target (Join-Path $tmp 'j2\outside'))
+  try { Check 'a linked publish folder under base is not run' { -not (Get-LocalFolder (At 'j2\site')).ok } }
+  finally { [IO.Directory]::Delete((Join-Path $tmp 'j2\site\web\dist')) }
+
   # a settings file the kit cannot read must not switch the local checks off
   Put 'u\in\index.html'; Put 'u\in\netlify.toml' "[build]`npublish = `"../`"`n[Context.x]`npublish = { toString = 1, valueOf = 1 }`n"
   Check 'an odd publish value does not blind the reader' { -not (Get-LocalFolder (At 'u\in')).ok }
