@@ -24,3 +24,17 @@ $RECYCLE.BIN/
 .complexity-log.md
 .pair-programming-session.md
 .remember/
+
+# Secrets and private notes (never commit)
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.ppk
+id_rsa*
+credentials*.json
+*service-account*.json
+CHECKPOINT.md
+node_modules/

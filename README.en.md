@@ -793,7 +793,7 @@ flowchart LR
 Compiled from Git commits, pull requests and releases. Click to expand. The only version published under Releases is `v1.0.0`.
 
 <details open>
-<summary><b>2027-01-01 · Security fixes for what gets uploaded and served (PR #9 to #11 and follow-up)</b></summary>
+<summary><b>2027-01-01 · Security fixes for what gets uploaded and served (PR #9 to #12)</b></summary>
 
 - Fixed: a `publish` written elsewhere in `netlify.toml` (`[context.…]`, `[Build]`) could upload a folder that was never checked
 - Fixed: a `base` setting (in the file or on the Netlify website) and dot or `node_modules` folders could carry private key files up unchecked
@@ -801,6 +801,7 @@ Compiled from Git commits, pull requests and releases. Click to expand. The only
 - Fixed: **Run on my computer** could show files from outside the chosen folder
 - Fixed: builds and installs in a network folder ran in the Windows folder
 - Changed behavior: in these cases nothing is uploaded or run, and the reason is shown
+- Docs: reflected in the READMEs and the guides (Korean and English, with PDF)
 </details>
 
 <details>

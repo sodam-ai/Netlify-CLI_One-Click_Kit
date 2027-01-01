@@ -793,7 +793,7 @@ flowchart LR
 Git 커밋, Pull Request, Release 기록을 기준으로 정리했습니다. 눌러서 펼치세요. Releases 에 올린 판은 `v1.0.0` 하나입니다.
 
 <details open>
-<summary><b>2027-01-01 · 올리기·실행 범위 보안 수정 (PR #9 ~ #11과 후속)</b></summary>
+<summary><b>2027-01-01 · 올리기·실행 범위 보안 수정 (PR #9 ~ #12)</b></summary>
 
 - 수정: `netlify.toml` 의 다른 곳(`[context.…]`, `[Build]`)에 적힌 `publish` 때문에 검사하지 않은 폴더가 올라갈 수 있던 문제
 - 수정: `base` 설정(파일 또는 Netlify 웹 화면), 점·`node_modules` 폴더 때문에 개인 키 파일이 검사 없이 올라갈 수 있던 문제
@@ -801,6 +801,7 @@ Git 커밋, Pull Request, Release 기록을 기준으로 정리했습니다. 눌
 - 수정: **내 컴퓨터에서 실행**이 고른 폴더 밖의 파일을 보여 줄 수 있던 문제
 - 수정: 네트워크 폴더의 빌드·부품 설치가 Windows 폴더에서 실행되던 문제
 - 바뀐 동작: 위 경우에는 올리거나 실행하지 않고 이유를 알려 줍니다
+- 문서: 위 내용을 README와 설명서(한/영, PDF)에 반영
 </details>
 
 <details>

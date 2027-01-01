@@ -161,6 +161,8 @@ No website of your own yet? Fine.
 
 **Safety:** a whole drive, your user folder, Desktop/Documents/Downloads and the kit folder cannot be uploaded. Key files (`.pem` `.key` `.pfx` `.p12` `.ppk` `id_rsa` and the like) block the upload; files that may hold secrets (password, secret or credential in the name, or `.env` `.sql` `.db` `.bak` `.csv` and the like) are pointed out; unbuilt projects that would show a blank page and folders containing links that point elsewhere are blocked. A normal upload copies only the checked files into a temporary folder and uploads that copy (a project you confirmed as trusted runs in its own folder). **Still check the file list yourself**: passwords written inside files are not detected.
 
+**Settings file check:** if `publish`, `base` or a server-function (functions) setting in `netlify.toml` points somewhere other than what was checked, nothing is uploaded. Read the reason on the screen, then fix the settings file or pick the top folder of the git project. The full table is in section 10.2 of [README.en.md](./README.en.md).
+
 ### Running it on your own computer
 
 1. On the first screen press **[내 컴퓨터에서 실행]** (Run on my computer) and choose the project folder.
@@ -168,6 +170,7 @@ No website of your own yet? Fine.
 3. When an address appears press **[열어 보기]** (Open); press **[중지]** (Stop) when done. Closing the helper window also stops the server, and a build that never ends.
 
 - ⚠️ Programs in that folder run on your computer. Choose **only folders you trust**.
+- It **does not run** if `publish` or `base` in `netlify.toml` points outside the chosen folder or goes through a link, or if the settings file cannot be read.
 - ⚠️ A running server **may be reachable from other devices on the same Wi-Fi.** Do not start it on cafe or office Wi-Fi.
 - The first time may take a few minutes while the tool downloads extra parts, and it may create a `.netlify` folder there.
 
@@ -221,6 +224,7 @@ double-click 시작하기.bat
 | 작업이 끝까지 되지 않았어요 (did not finish) | Open **[자세히 보기]**, then the steps below |
 | Node.js 가 먼저 필요해요 | **[설치하고 계속]** |
 | 비밀 열쇠 파일 (secret key file) | Move that file out of the folder and pick again |
+| 이 폴더는 바로 올릴 수 없어요 (this folder cannot be uploaded) | Fix what the screen says. A block means nothing was uploaded |
 | 도우미가 꺼졌어요 (helper stopped) | Close the window and double-click the bat file again |
 
 ### If internet or install fails (one step at a time)
@@ -294,7 +298,7 @@ You **don't need to memorize commands** — the menu runs them. For the curious,
 A. No. In the window you only press buttons. (Advanced users can type a command directly via full-menu item **26**.)
 
 **Q. Does it cost money?**
-A. The kit is free. The Netlify free plan has a limit of **300 credits per month** (15 per production deploy). Going over is **not charged**, but services may be paused. Checked on 2026-12-25; it can change, so see the [pricing page](https://www.netlify.com/pricing/).
+A. The kit is free. The Netlify free plan has a limit of **300 credits per month** (15 per production deploy). Going over is **not charged**, but services may be paused. Checked on 2027-01-01; it can change, so see the [pricing page](https://www.netlify.com/pricing/).
 
 **Q. Where does my usage information go?**
 A. The Netlify tool (netlify-cli) sends usage statistics and error reports to Netlify by default (at login your name and email may be included). To turn this off, create `NETLIFY_TELEMETRY_DISABLED` = `1` in your Windows **account environment variables** and restart the kit. See section 18.1 of [README.en.md](./README.en.md).
