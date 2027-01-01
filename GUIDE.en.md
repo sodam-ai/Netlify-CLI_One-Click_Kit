@@ -22,7 +22,7 @@ Korean guide: [사용설명서.md](./사용설명서.md). Short overview: [READM
 9. [Prepare your site · deploy your folder](#9-prepare-your-site--deploy-your-folder)
 10. [Full workflow](#10-full-workflow)
 11. [How to uninstall](#11-how-to-uninstall)
-12. [When a problem or error happens](#12-when-a-problem-or-error-happens)
+12. [When a problem or error happens](#12-when-a-problem-or-error-happens-dont-panic)
 13. [File / doc / data locations](#13-file--doc--data-locations)
 14. [Command reference](#14-command-reference)
 15. [FAQ](#15-faq)
@@ -253,6 +253,7 @@ double-click 시작하기.bat
 
 ### Where your data is stored (Windows)
 - **Login key & settings:** `%APPDATA%\netlify\Config\config.json`
+  (After logging in from a black window, the key is kept in Windows **Credential Manager** instead of this file.)
 - **What the window remembers (folder ↔ site, no secrets):** `%LOCALAPPDATA%\NetlifyOneClickKit`
 - **Where the Netlify tool installs:** `%APPDATA%\npm` (user folder — that's why no admin is needed)
 - **Note:** `%APPDATA%` is usually `C:\Users\(your name)\AppData\Roaming`.
@@ -325,7 +326,7 @@ Please follow this **strictly**. The full texts are [`LICENSE`](./LICENSE) and [
 ### Trademark · Service · Non-affiliation (important)
 - **"Netlify"** is a **trademark** of **Netlify, Inc.** This kit is an **independent** tool, **not affiliated with, endorsed, or sponsored by** Netlify.
 - **Code license and use of the Netlify service are separate.** Hosting, deployment, and fees are governed entirely by
-  **Netlify's own Terms of Service and pricing** (https://www.netlify.com). Paid plans cost money.
+  **Netlify's own Terms of Service and pricing** (<https://www.netlify.com>). Paid plans cost money.
 - A trademark mention does not grant a code license. To use the "Netlify" name/logo in a commercial service, review Netlify's trademark policy separately.
 
 ### Disclaimer
