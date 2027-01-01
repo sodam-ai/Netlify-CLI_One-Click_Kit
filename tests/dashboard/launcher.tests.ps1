@@ -135,6 +135,10 @@ try {
   Check 'without lib: says to extract the ZIP first, in Korean and English' { $text -match '압축 풀기' -and $text -match 'Extract All' }
   Check 'without lib: no raw program error' { $text -notmatch 'start_failed|-File' }
 
+  # cmd takes the first of two equal labels, so a block pasted twice would pass every run check
+  $code = [IO.File]::ReadAllLines((Join-Path $root '시작하기.bat')) | Where-Object { $_ -match '^:\w|goto :ALONE' }
+  Check 'no label or jump is written twice' { @($code | Group-Object | Where-Object Count -gt 1).Count -eq 0 }
+
   # --- lib\setup.ps1: install and remove, with the same exit codes the window reads ---
   $cli = Join-Path $prefix 'netlify.cmd'
   [IO.File]::WriteAllText($nodeVer, 'v20.11.0')
