@@ -14,7 +14,7 @@
 | 키트 값 | 무료 (Apache License 2.0) |
 | Netlify 서비스 값 | 무료 요금제 있음. 한도와 조건은 [비용](#44-비용-무료와-유료) 참고 |
 | 만든 곳 | SoDam AI Studio. **Netlify, Inc.와 제휴·후원 관계가 없는 독립 도구**입니다 |
-| 이 문서의 기준 | 버전 `v1.1.0` (2027-01-01). [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) 목록에 `v1.1.0` 이 있으면 거기서, 아직 없으면(게시 전) **Code → Download ZIP** 으로 받습니다. 옛 `v1.0.0` ZIP에는 그 뒤의 기능과 **보안 수정이 없습니다** |
+| 이 문서의 기준 | 버전 `v1.1.0` (2027-01-01). [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) 에서 받을 수 있습니다. 옛 `v1.0.0` ZIP에는 그 뒤의 기능과 **보안 수정이 없습니다** |
 
 **어디부터 읽으면 되나요?**
 
@@ -147,7 +147,7 @@
 
 1. 저장소를 엽니다: <https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit>
 2. 초록색 **Code** 버튼 → **Download ZIP** 을 누릅니다.
-   - [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) 목록에 **`v1.1.0`** 이 있으면 그 **Source code (zip)** 를 받아도 됩니다. 옛 `v1.0.0` 은 보안 수정이 없으니 쓰지 마세요.
+   - 또는 [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) 에서 **`v1.1.0`** 의 **Source code (zip)** 를 받아도 됩니다. 옛 `v1.0.0` 은 보안 수정이 없으니 쓰지 마세요.
 3. 받은 ZIP 파일을 **마우스 오른쪽 클릭 → 속성 → 아래쪽 "차단 해제" 체크 → 확인**. (체크 항목이 없으면 그냥 넘어갑니다.)
 4. ZIP을 **마우스 오른쪽 클릭 → 압축 풀기**. 폴더 이름에 `&` 같은 기호가 없는 곳을 권장합니다.
 5. **정상 확인:** 푼 폴더에 `시작하기.bat` 와 `lib\dashboard.html` 이 있으면 됩니다. `lib\dashboard.html` 이 없다면 도우미 창이 없는 예전 버전입니다.
@@ -760,9 +760,16 @@ flowchart LR
 
 ## 20. 업데이트 내역
 
-Git 커밋, Pull Request, Release 기록을 기준으로 정리했습니다. 눌러서 펼치세요. `v1.0.0` 은 Releases 에 게시했습니다. `v1.1.0` 의 게시 여부는 Releases 에서 확인하세요. `v1.1.0` 에는 `v1.0.0` 뒤의 PR #6 ~ #15 가 모두 들어 있습니다.
+Git 커밋, Pull Request, Release 기록을 기준으로 정리했습니다. 눌러서 펼치세요. Releases 에 올린 판은 `v1.0.0` 과 `v1.1.0` 입니다. `v1.1.0` 에는 `v1.0.0` 뒤의 PR #6 ~ #15 가 모두 들어 있습니다.
 
 <details open>
+<summary><b>2027-01-01 · 설명서 보완 (v1.1.0 게시 뒤, 프로그램 변경 없음)</b></summary>
+
+- 사용설명서(한·영, PDF 포함): 받는 곳, 내 컴퓨터에서 실행 때 환경 변수가 전달된다는 주의, 압축 풀기 안내를 넣고 제외되는 파일 설명을 바로잡았습니다
+- README: `v1.1.0` 게시 상태에 맞게 고쳤습니다
+</details>
+
+<details>
 <summary><b>2027-01-01 · v1.1.0 — 실행 파일을 하나로 (PR #15)</b></summary>
 
 - 바뀐 동작: 누를 파일은 `시작하기.bat` 하나입니다. `INSTALL.bat`, `RUN.bat`, `UNINSTALL.bat`, `lib\open_dashboard.bat` 을 없앴습니다
