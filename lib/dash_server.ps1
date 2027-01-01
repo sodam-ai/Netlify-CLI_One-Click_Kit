@@ -152,7 +152,7 @@ function Get-SiteForFolder([string]$dir) {
 
 # ---------- opening things outside ----------
 function Open-Outside([string]$file, [string]$argLine) {
-  if ($env:KIT_OPEN_LOG) { Add-Content -LiteralPath $env:KIT_OPEN_LOG -Value "$file $argLine" -Encoding UTF8; return }
+  if ($env:KIT_OPEN_LOG) { [IO.File]::AppendAllText($env:KIT_OPEN_LOG, "$file $argLine`r`n", [Text.Encoding]::UTF8); return }
   if ($argLine) { Start-Process -FilePath $file -ArgumentList $argLine } else { Start-Process -FilePath $file }
 }
 

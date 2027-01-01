@@ -214,8 +214,58 @@ try {
   Put 'fnroot\index.html'; Put 'fnroot\netlify.toml' "[functions]`ndirectory = `".`"`n"
   Check 'publishing the functions folder itself is refused' { (V (At 'fnroot')).code -eq 'codepublic' }
 
+  # netlify uploads the folder a [context] block names, so only what was checked may go up
+  Put 'ctx\dist\index.html'; Put 'ctx\other\index.html'; Put 'ctx\other\server.pem'
+  Put 'ctx\netlify.toml' "[build]`npublish = `"dist`"`n[context.production]`npublish = `"other`"`n"
+  Check 'a context that moves the publish folder is refused' { (V (At 'ctx')).code -eq 'contextpublish' }
+  Put 'ctx2\dist\index.html'; Put 'ctx2\netlify.toml' "[build]`npublish = `"dist`"`n[context.deploy-preview.build]`npublish = `"other`"`n"
+  Check 'also when written as the context build table' { (V (At 'ctx2')).code -eq 'contextpublish' }
+  Put 'ctxsame\dist\index.html'; Put 'ctxsame\netlify.toml' "[build]`npublish = `"dist`"`n[context.production]`npublish = `"./dist/`"`n"
+  Check 'a context naming the same folder is fine' { (V (At 'ctxsame')).ok }
+  Put 'ctxup\index.html'; Put 'ctxup\netlify.toml' "[context.production]`npublish = `"../elsewhere`"`n"
+  Check 'a context folder the check cannot cover is refused without a build publish too' { (V (At 'ctxup')).code -eq 'contextpublish' }
+
+  Put 'ctx3\dist\index.html'; Put 'ctx3\netlify.toml' "[build]`npublish = `"dist`"`n[context.production.Build]`npublish = `"other`"`n"
+  Check 'capital letters in the table name change nothing' { (V (At 'ctx3')).code -eq 'contextpublish' }
+  Put 'ctx4\dist\index.html'; Put 'ctx4\netlify.toml' "[build]`npublish = `"dist`"`n[Context.production]`nPublish = `"other`"`n"
+  Check 'nor in the context and key names' { (V (At 'ctx4')).code -eq 'contextpublish' }
+  Put 'ctx5\index.html'; Put 'ctx5\netlify.toml' "[Build]`nPublish = `"../elsewhere`"`n"
+  Check 'a capital build table cannot point outside' { (V (At 'ctx5')).code -eq 'contextpublish' }
+
+  # cmd cannot start in a network folder, so npm and builds would run in the Windows folder
+  $share = { param($p) '\\localhost\' + $p.Substring(0, 1) + '$' + $p.Substring(2) }
+  Put 'net\index.html'; Put 'net\package.json' '{"dependencies":{"x":"1"}}'; Put 'netplain\index.html'
+  Put 'net\netlify.toml' "[build]`ncommand = `"npm run build`"`npublish = `"dist`"`n"
+  . (Join-Path $root 'lib\dash_local.ps1')
+  if (Test-Path -LiteralPath (& $share (At 'net'))) {
+    Check 'a network folder that needs npm is refused' { (V (& $share (At 'net'))).code -eq 'network' }
+    Check 'a network folder with plain pages still goes up' { (V (& $share (At 'netplain'))).ok }
+    Put 'netctx\index.html'; Put 'netctx\netlify.toml' "[context.production]`ncommand = `"echo hi`"`n"
+    Check 'a network folder with a command in a context is refused' { (V (& $share (At 'netctx'))).code -eq 'network' }
+    Check 'a network project is not run on this PC' { -not (Get-LocalFolder (& $share (At 'net'))).ok }
+    Check 'network plain pages can still be previewed' { (Get-LocalFolder (& $share (At 'netplain'))).ok }
+  } else { Write-Host '  (skipped: this PC has no \\localhost\C$ share, network checks not run)' }
+
+  # netlify's preview server hands out whatever publish names, even a folder above the chosen one
+  Put 'mono\.git\HEAD'; Put 'mono\index.html'; Put 'mono\up\index.html'
+  Put 'mono\up\netlify.toml' "[build]`npublish = `"../`"`n"
+  Check 'local run refuses a publish folder above the chosen one' { -not (Get-LocalFolder (At 'mono\up')).ok }
+  Put 'mono\devup\index.html'; Put 'mono\devup\netlify.toml' "[dev]`npublish = `"..`"`n"
+  Check 'the same from the dev table' { -not (Get-LocalFolder (At 'mono\devup')).ok }
+  Put 'mono\ctxup\index.html'; Put 'mono\ctxup\netlify.toml' "[context.dev]`npublish = `"../`"`n"
+  Check 'the same from a context table' { -not (Get-LocalFolder (At 'mono\ctxup')).ok }
+  Put 'mono\in\dist\index.html'; Put 'mono\in\index.html'; Put 'mono\in\netlify.toml' "[build]`npublish = `"dist`"`n"
+  Check 'local run with a publish folder inside still works' { (Get-LocalFolder (At 'mono\in')).ok }
+  Put 'mono\locked\index.html'; Put 'mono\locked\netlify.toml' "[build]`n"
+  $held = [IO.File]::Open((Join-Path $tmp 'mono\locked\netlify.toml'), 'Open', 'Read', 'None')
+  try { Check 'a locked settings file gets a reason, not an internal error' { $r = Get-LocalFolder (At 'mono\locked'); -not $r.ok -and $r.message } }
+  finally { $held.Close() }
+
+  Put 'mono\capup\index.html'; Put 'mono\capup\netlify.toml' "[Build]`nPublish = `"../`"`n"
+  Check 'the same with capital letters' { -not (Get-LocalFolder (At 'mono\capup')).ok }
+
   # names that usually hold secrets are shown before anything goes up
-  $names = @('credentials.json', 'serviceAccountKey.json', 'my-service-account.json', 'prod.env', 'backup.sql', 'data.sqlite', 'users.csv', 'vault.kdbx', 'old.bak')
+  $names =@('credentials.json', 'serviceAccountKey.json', 'my-service-account.json', 'prod.env', 'backup.sql', 'data.sqlite', 'users.csv', 'vault.kdbx', 'old.bak')
   Put 'leak\index.html'; foreach ($n in $names) { Put "leak\$n" }
   Put 'leak\design-tokens.css'; Put 'leak\environment.js'
   $ls = Get-UploadScan (At 'leak')
