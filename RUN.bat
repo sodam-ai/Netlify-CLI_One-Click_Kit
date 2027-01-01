@@ -156,6 +156,7 @@ echo This will install the newest version.
 echo It may take a few minutes. Please wait.
 echo.
 call npm install -g netlify-cli@latest
+if errorlevel 1 goto :UPDATE_FAILED
 echo.
 echo Done. New version:
 call netlify --version
@@ -166,6 +167,14 @@ for /f "delims=" %%i in ('call netlify --version 2^>nul') do set "NF_VER=%%i"
 pause
 goto :MAIN_MENU
 
+
+:UPDATE_FAILED
+echo.
+echo 업데이트하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.
+echo Update failed. Check your internet connection and try again.
+echo.
+pause
+goto :MAIN_MENU
 
 :DIAGNOSTIC
 cls
@@ -447,7 +456,18 @@ set "ENV_VALUE="
 set /p ENV_VALUE="  Value: "
 if not defined ENV_VALUE goto :ENV_SET_CANCEL
 echo.
+REM "call" reads a line twice and would change percent or caret signs in the value, so run the tool through node.exe
+set "NODE_EXE="
+for /f "delims=" %%i in ('where node.exe 2^>nul') do if not defined NODE_EXE set "NODE_EXE=%%i"
+set "NF_JS="
+for /f "delims=" %%i in ('call npm config get prefix 2^>nul') do set "NF_JS=%%i\node_modules\netlify-cli\bin\run.js"
+if not defined NODE_EXE goto :ENV_SET_PLAIN
+if not exist "!NF_JS!" goto :ENV_SET_PLAIN
+"!NODE_EXE!" "!NF_JS!" env:set "!ENV_NAME!" "!ENV_VALUE!"
+goto :ENV_SET_DONE
+:ENV_SET_PLAIN
 call netlify env:set "!ENV_NAME!" "!ENV_VALUE!"
+:ENV_SET_DONE
 echo.
 pause
 goto :MAIN_MENU

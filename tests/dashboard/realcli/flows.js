@@ -2,6 +2,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { noSites } = require('./harness');
 
 const brief = (j) => ({ ok: j.ok, error: j.error, refused: j.refused, log: (j.log || '').slice(-300) });
 const HELLO = 'export default async () => new Response("hi")\n';
@@ -124,4 +125,22 @@ async function local(ctx) {
   ctx.say('build on this PC makes the pages', started.code === 200 && st.exit === 0 && fs.existsSync(path.join(build, 'out', 'index.html')), { exit: st.exit, log: (st.log || '').slice(-400) });
 }
 
-module.exports = { manage, deploy, publicRoot, local };
+// the first minutes of someone who has just signed up: nothing exists yet
+async function newAccount(ctx) {
+  noSites(true);
+  try {
+    let j = await ctx.act({ act: 'sites' });
+    ctx.say('a new account has an empty site list, not an error', j.ok && Array.isArray(j.result) && j.result.length === 0, brief(j));
+    j = await ctx.act({ act: 'teams' });
+    ctx.say('its team is listed', j.ok && j.result[0].slug === 'team1', brief(j));
+    const dir = ctx.dir('first');
+    ctx.put(path.join(dir, 'index.html'), '<h1>first</h1>');
+    const sent = ctx.sent();
+    j = await ctx.act({ act: 'deploy', dir, newName: 'my-first', team: 'team1', prod: false }, 300000);
+    ctx.say('the first upload makes a site and sends the page', j.ok && /netlify\.app/.test(j.result.url) && sent().some((e) => /sites$/.test(e.path)), { j: brief(j), sent: sent().map((e) => e.path) });
+  } finally {
+    noSites(false);
+  }
+}
+
+module.exports = { manage, deploy, publicRoot, local, newAccount };

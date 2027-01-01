@@ -111,7 +111,7 @@
 |---|---|
 | 키트 | 압축을 푼 폴더 (예: `C:\Tools\netlify-kit`) |
 | Netlify 도구 | `%APPDATA%\npm` |
-| Netlify 로그인 정보·설정 | `%APPDATA%\netlify\Config\config.json` |
+| Netlify 로그인 정보·설정 | `%APPDATA%\netlify\Config\config.json` (검은 창에서 로그인하면 로그인 열쇠는 Windows 자격 증명 관리자) |
 | 도우미가 기억하는 사이트 | `%LOCALAPPDATA%\NetlifyOneClickKit` |
 | Node.js | 보통 `C:\Program Files\nodejs` |
 
@@ -610,7 +610,7 @@ sequenceDiagram
 |---|---|
 | 1 | 도우미 창과 도우미 프로그램은 **내 PC 안**에서만 주고받습니다 |
 | 2 | 로그인은 Netlify 웹페이지에서 직접 승인합니다 |
-| 3 | 로그인 열쇠는 `%APPDATA%\netlify\Config\config.json` 에 저장됩니다 |
+| 3 | 로그인 열쇠는 이 PC에만 저장됩니다. 도우미 창에서 로그인하면 `%APPDATA%\netlify\Config\config.json`, 검은 창에서 로그인하면 Windows 자격 증명 관리자입니다 |
 | 4 | 올리기를 누르면 **확인을 마친 파일**이 Netlify로 전송됩니다. "믿는 폴더" 프로젝트는 Netlify 도구가 빌드한 결과와 함수를 전송합니다 |
 | 5 | netlify-cli는 기본적으로 **사용 통계**를 Netlify로 보냅니다 |
 
@@ -646,7 +646,7 @@ netlify --telemetry-disable
 
 ### 18.3 내가 지켜야 할 것
 
-- `config.json` 에는 로그인 열쇠가 **그대로** 들어 있습니다. 파일을 남에게 보내거나 화면에 보여주지 마세요.
+- `config.json` 에는 로그인 열쇠가 **그대로** 들어 있을 수 있습니다. 파일을 남에게 보내거나 화면에 보여주지 마세요.
 - 함께 쓰는 PC에서는 끝나고 **[로그아웃]** 하세요.
 - 올리는 폴더에 개인정보, 비밀번호, 비공개 자료가 없는지 확인하세요.
 - 키트는 실행할 때 키트 폴더 파일의 "인터넷에서 받음" 차단 표시를 풀고, 자기 스크립트를 PowerShell 실행 정책 우회(`-ExecutionPolicy Bypass`)로 실행합니다. 회사 PC라면 관리자에게 확인하세요.

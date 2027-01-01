@@ -44,6 +44,8 @@ if (cmd === 'login') {
   // the longest name Netlify allows, with no place to break
   const name = 'a'.repeat(63);
   out(['s1', 's2'].map((id) => ({ id, name, ssl_url: 'https://' + name + '.netlify.app' })));
+} else if (cmd === 'sites:list' && ctl.noSites) {
+  // like the real tool: with no sites it prints nothing at all, even with --json
 } else if (cmd === 'sites:list') {
   out([{ id: 's1', name: 'my-site', ssl_url: 'https://my-site.netlify.app', account_name: 'tester@example.com' }]);
 } else if (cmd === 'api' && argv[1] === 'listSiteDeploys') {

@@ -236,6 +236,22 @@ async function main() {
   await p.click('deploy'); await p.until('target');
   await p.js('document.querySelectorAll("details").forEach((d) => { d.open = true; })');
   check('a 63-letter site name fits the target screen at 320', await p.shot('target-long-320.png', 320));
+  // a brand new account: nothing to pick from, and that is not an error
+  fs.writeFileSync(w.ctl, '{"noSites":true}');
+  await p.click('home'); await p.until('home');
+  await p.click('sites');
+  check('an account with no sites shows an empty list', (await p.until('sites')) && /아직 사이트가 없어요/.test(await p.text()));
+  await p.click('home'); await p.until('home');
+  await p.click('deploy');
+  check('and the first upload offers a new site', (await p.until('target')) && /새 사이트/.test(await p.text()));
+  fs.writeFileSync(w.ctl, '{}');
+  // the folder carries a note about a site that is gone: the window falls back to its own record
+  w.put(path.join(site, '.netlify', 'state.json'), '{"siteId":"gone-site"}');
+  w.put(path.join(w.env.KIT_DATA_DIR, 'folders.json'), JSON.stringify([{ dir: site, siteId: 's1' }]));
+  await p.click('home'); await p.until('home');
+  await p.click('deploy');
+  check('a stale note in the folder does not start another new site', (await p.until('target')) && /이 폴더가 올라갔던 사이트/.test(await p.text()));
+  fs.rmSync(path.join(site, '.netlify'), { recursive: true });
   fs.writeFileSync(w.ctl, '{}');
   await p.click('home'); await p.until('home');
   await p.click('diag');

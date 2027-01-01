@@ -49,6 +49,14 @@ function Get-TomlBuild([string]$Dir) {
 }
 
 
+# The "downloaded from the internet" block is lifted from the kit's own files only: the kit may sit
+# directly in Downloads or on the Desktop, and the other files there must keep their warning
+function Unblock-Kit([string]$Kit) {
+  $own = @('INSTALL.bat', 'RUN.bat', 'UNINSTALL.bat', '시작하기.bat') | ForEach-Object { Join-Path $Kit $_ } | Where-Object { Test-Path -LiteralPath $_ }
+  $own = @($own) + @(Get-ChildItem -LiteralPath (Join-Path $Kit 'lib') -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+  try { Unblock-File -LiteralPath $own -ErrorAction SilentlyContinue } catch {}
+}
+
 function Get-LinkedSiteId([string]$Dir) {
   $f = Join-Path $Dir '.netlify\state.json'
   if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return $null }

@@ -117,9 +117,10 @@ function Get-LoginInfo {
     try {
       $o = ConvertFrom-Json -InputObject $txt
       $u = if ($o.userId -and $o.users) { $o.users.($o.userId) } else { $null }
-      if ($u -and $u.auth -and $u.auth.token) { return @{ in = $true; name = [string]$u.name } }
+      # no token here does not mean logged out: a login typed in a black window is kept by Windows (Credential Manager)
+      if ($u -and $u.auth) { return @{ in = $true; name = [string]$u.name } }
     } catch {
-      if ($txt -match '"userId"\s*:\s*"[^"]+"' -and $txt -match '"token"\s*:\s*"[^"]+"') { return @{ in = $true; name = '' } }
+      if ($txt -match '"userId"\s*:\s*"[^"]+"' -and $txt -match '"auth"\s*:') { return @{ in = $true; name = '' } }
     }
   } catch {}
   return @{ in = $false; name = '' }
@@ -249,18 +250,22 @@ function Stop-Task2([bool]$ok, [string]$err) {
   if ($t.mutex) { try { $t.mutex.ReleaseMutex() } catch {}; $t.mutex.Dispose(); $t.mutex = $null }
 }
 
+# ends the running program and removes its raw output, which can hold the account e-mail
+function Stop-Running($t, [string]$why) {
+  try { & "$env:SystemRoot\System32\taskkill.exe" /PID $t.proc.Id /T /F | Out-Null; [void]$t.proc.WaitForExit(3000) } catch {}
+  foreach ($c in $t.copies) { try { [void]$c.Wait(1000) } catch {} }
+  try { $t.outStream.Dispose(); $t.errStream.Dispose() } catch {}
+  Remove-Item -LiteralPath $t.outFile, $t.errFile -Force -ErrorAction SilentlyContinue
+  $t.proc = $null
+  Stop-Task2 $false $why
+}
+
 # a lookup that never answers would hold the only job slot, so it is given up after a while
 function Stop-HungTask($t) {
   if ($t.act -notmatch '^(login|login-check|logout|sites|teams|site-[a-z-]+)\z') { return }
   $limit = if ($env:KIT_SHORT_LIMIT) { [int]$env:KIT_SHORT_LIMIT } else { 180 }
   if (((Get-Date) - $t.started).TotalSeconds -lt $limit) { return }
-  try { & "$env:SystemRoot\System32\taskkill.exe" /PID $t.proc.Id /T /F | Out-Null } catch {}
-  [void]$t.proc.WaitForExit(3000)
-  foreach ($c in $t.copies) { try { [void]$c.Wait(1000) } catch {} }
-  $t.outStream.Dispose(); $t.errStream.Dispose()
-  Remove-Item -LiteralPath $t.outFile, $t.errFile -Force -ErrorAction SilentlyContinue
-  $t.proc = $null
-  Stop-Task2 $false 'timeout'
+  Stop-Running $t 'timeout'
 }
 
 function Step-Task {
@@ -453,7 +458,9 @@ function Invoke-Act($b) {
     } elseif ($act -eq 'sites') {
       $steps = @((New-NodeStep @('sites:list', '--json') $kit {
             param($t, $out)
-            $list = Get-LastJson $out
+            # with no sites at all (a new account) the tool prints nothing, even with --json
+            $list = @()
+            if ($out.Trim()) { $list = Get-LastJson $out }
             $t.result = @(@($list) | ForEach-Object {
                 $u = if ($_.ssl_url) { $_.ssl_url } else { $_.url }
                 @{ id = [string]$_.id; name = [string]$_.name; url = [string]$u; admin = [string]$_.admin_url }
@@ -593,6 +600,7 @@ function Get-Inspection([string]$dir) {
     $full = Get-FullDir $dir
     $r.dir = $full
     $r.linked = Get-SiteForFolder $full
+    foreach ($s in Get-SavedSites) { if ($s.dir -ieq $full) { $r.saved = [string]$s.siteId } }
     $r.built = [bool]$script:built[$full]
     if ($v.mode -eq 'full' -or ((-not $v.needsBuild -or $r.built) -and (Test-Path -LiteralPath $v.publishDir))) { $r.scan = Get-FolderScan $v $full }
   }
@@ -706,8 +714,7 @@ function Test-Exit {
   if ($t -and $t.running) {
     # a build or a full upload can go on for ever: closing the window is how it is stopped
     if (-not ($closed -and ($t.full -or @('build', 'parts', 'local-parts') -contains $t.act))) { return $false }
-    try { & "$env:SystemRoot\System32\taskkill.exe" /PID $t.proc.Id /T /F | Out-Null } catch {}
-    Stop-Task2 $false 'failed'
+    Stop-Running $t 'failed'
     return $true
   }
   if ($closed) { return $true }
@@ -736,7 +743,7 @@ try {
   }
   if (-not $script:listener) { throw 'no-port' }
   # same as lib\start.ps1: lift the "downloaded from the internet" block on the kit's own files
-  try { Get-ChildItem -LiteralPath $kit -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch {}
+  Unblock-Kit $kit
   if (Test-Path -LiteralPath (Join-Path $WorkDir 'abort')) { throw 'aborted' }
   if ($exe) {
     # a new profile otherwise signs into the Windows account and syncs its extensions, whose

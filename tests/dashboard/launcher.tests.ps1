@@ -33,7 +33,7 @@ foreach ($n in @('INSTALL.bat', 'UNINSTALL.bat', 'RUN.bat')) {
 }
 $prefix = MkDir2 (Join-Path $tmp 'prefix')
 $fakebin = MkDir2 (Join-Path $tmp 'fakebin')
-[IO.File]::WriteAllText((Join-Path $fakebin 'npm.cmd'), "@echo off`r`nif `"%1`"==`"-v`" echo 11.0.0`r`nif `"%1`"==`"config`" echo %npm_config_prefix%`r`nif `"%1`"==`"uninstall`" echo removed`r`nif `"%1`"==`"install`" echo added`r`nexit /b 0`r`n", [Text.Encoding]::ASCII)
+[IO.File]::WriteAllText((Join-Path $fakebin 'npm.cmd'), "@echo off`r`nif `"%1`"==`"-v`" echo 11.0.0`r`nif `"%1`"==`"config`" echo %npm_config_prefix%`r`nif `"%1`"==`"uninstall`" echo removed`r`nif `"%1`"==`"install`" if exist `"%KIT_FAKE_NPMFAIL%`" echo npm ERR boom& exit /b 1`r`nif `"%1`"==`"install`" echo added`r`nexit /b 0`r`n", [Text.Encoding]::ASCII)
 [IO.File]::WriteAllText((Join-Path $fakebin 'node.cmd'), "@echo v26.7.0`r`n", [Text.Encoding]::ASCII)
 [IO.File]::WriteAllText((Join-Path $fakebin 'netlify.cmd'), "@`"$node`" `"$(Join-Path $here 'fake-netlify.js')`" %*`r`n", [Text.Encoding]::Default)
 
@@ -43,6 +43,7 @@ $set = @{
   USERPROFILE = (MkDir2 (Join-Path $tmp 'profile')); npm_config_prefix = $prefix; TEMP = (MkDir2 (Join-Path $tmp 'temp'))
   PATH = "$fakebin;$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
   KIT_BROWSER = 'none'; KIT_NO_FRESH_PATH = '1'
+  KIT_FAKE_NPMFAIL = (Join-Path $tmp 'npmfail'); KIT_FAKE_LOG = (Join-Path $tmp 'calls.log'); KIT_FAKE_CTL = (Join-Path $tmp 'ctl.json')
 }
 foreach ($k in $set.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $set[$k]) }
 
@@ -121,6 +122,64 @@ try {
 
   $start = [IO.File]::ReadAllText((Join-Path $root 'lib\start.ps1'), [Text.Encoding]::UTF8)
   Check 'start.ps1 opens the engines with --classic' { ([regex]::Matches($start, "\.bat'\) -ArgumentList '--classic'")).Count -eq 3 }
+  # the black-window guide judges login the same way as the window
+  $ast = [Management.Automation.Language.Parser]::ParseInput($start, [ref]$null, [ref]$null)
+  . ([scriptblock]::Create($ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Is-LoggedIn' }, $true).Extent.Text))
+  $loginFile = Join-Path $env:APPDATA 'netlify\Config\config.json'
+  [void](MkDir2 (Split-Path -Parent $loginFile))
+  $answers = @('{"userId":"u1","users":{"u1":{"auth":{"token":"t"}}}}', '{"userId":"u1","users":{"u1":{"auth":{"github":{}}}}}', '{"userId":null,"users":{}}') |
+    ForEach-Object { [IO.File]::WriteAllText($loginFile, $_); [bool](Is-LoggedIn) }
+  Check 'start.ps1: a token in the file or kept by Windows is logged in, logout is not' { ($answers -join ',') -eq 'True,True,False' }
+  # the kit lifts the download block from its own files only, not from whatever else sits beside them
+  $other = Join-Path $kit 'someone-elses.exe'
+  [IO.File]::WriteAllText($other, 'x')
+  Set-Content -LiteralPath $other -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
+  Copy-Item -LiteralPath (Join-Path $root 'lib\dashboard.html') -Destination (Join-Path $kit 'lib')
+  [void](Invoke-Cmd ('"' + $launcher + '" home'))
+  Check 'an unrelated file next to the kit keeps its download block' { [bool](Get-Item -LiteralPath $other -Stream Zone.Identifier -ErrorAction SilentlyContinue) }
+  foreach ($w in @(Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'nfk-dash-*')) { New-Item -ItemType File -Path (Join-Path $w.FullName 'abort') -Force | Out-Null }
+  Start-Sleep -Seconds 2
+
+  # the black-window menu, typed line by line
+  $installed = Join-Path $prefix 'node_modules\netlify-cli\bin'
+  [void](MkDir2 $installed)
+  Copy-Item -LiteralPath (Join-Path $here 'fake-netlify.js') -Destination (Join-Path $installed 'run.js')
+  function Type-Bat([string[]]$lines) {
+    $out = Join-Path $tmp ('typed-' + [Guid]::NewGuid().ToString('N') + '.txt')
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $env:ComSpec
+    $psi.Arguments = '/d /s /c ""' + (Join-Path $kit 'RUN.bat') + '" --classic > "' + $out + '" 2>&1"'
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardInput = $true
+    $psi.EnvironmentVariables['PATH'] = $env:PATH + ';' + (Split-Path -Parent $node)
+    $p = [System.Diagnostics.Process]::Start($psi)
+    foreach ($l in $lines) { Start-Sleep -Milliseconds 2000; $p.StandardInput.WriteLine($l) }
+    Start-Sleep -Milliseconds 3000
+    [void](Invoke-Cmd ('taskkill /PID ' + $p.Id + ' /T /F >nul 2>&1'))
+    $fs = New-Object IO.FileStream($out, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+    try { return (New-Object IO.StreamReader($fs, [Text.Encoding]::GetEncoding(949))).ReadToEnd() } finally { $fs.Close() }
+  }
+  [IO.File]::WriteAllText($env:KIT_FAKE_NPMFAIL, 'x')
+  $t = Type-Bat @('2', '', '0')
+  Check 'RUN.bat: a failed update is not reported as done' { $t -match 'npm ERR boom' -and $t -notmatch 'Done\. New version' }
+  Remove-Item -LiteralPath $env:KIT_FAKE_NPMFAIL, $env:KIT_FAKE_LOG -ErrorAction SilentlyContinue
+  $value = 'p%40ss %PATH% a^b&c'
+  [void](Type-Bat @('21', 'MY_KEY', $value, '', '0'))
+  $set = @(Get-Content -LiteralPath $env:KIT_FAKE_LOG -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { ConvertFrom-Json -InputObject $_ } | Where-Object { $_.argv[0] -eq 'env:set' })
+  Check 'RUN.bat: a setting with % ^ & is saved exactly as typed' { $set.Count -eq 1 -and $set[0].argv[1] -eq 'MY_KEY' -and $set[0].argv[2] -ceq $value }
+
+  # before a real publish the guide says which site the folder is linked to
+  $script:said = ''
+  function Is-LoggedIn { $true }
+  function Show-Menu { '2' }
+  function Read-Host { 'no' }
+  function Pause-Key {}
+  function Get-LinkedSiteId { 'abc-123-site' }
+  function Get-FullDir([string]$d) { $d }
+  function Write-Host { param($Object, $ForegroundColor, [switch]$NoNewline) $script:said += [string]$Object + "`n" }
+  . ([scriptblock]::Create($ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-Deploy' }, $true).Extent.Text))
+  Invoke-Deploy -PresetTarget $kit
+  Remove-Item Function:\Write-Host, Function:\Read-Host
+  Check 'start.ps1: the linked site is shown before asking to publish for real' { $script:said -match 'abc-123-site' }
   $launch = [IO.File]::ReadAllText((Join-Path $root '시작하기.bat'))
   Check 'start bat tries the window first, then the guide' { $launch.IndexOf('open_dashboard.bat" home') -gt 0 -and $launch.IndexOf('open_dashboard.bat') -lt $launch.IndexOf('start.ps1"') }
 } finally {

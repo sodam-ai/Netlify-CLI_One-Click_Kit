@@ -414,7 +414,9 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
   }
 
   function target(found, scan, list, teams) {
-    var linked = list.filter(function (s) { return s.id === found.linked; })[0];
+    function mine(id) { return list.filter(function (s) { return s.id === id; })[0]; }
+    // the folder's own note wins, unless it points at a site this account does not have
+    var linked = mine(found.linked) || mine(found.saved);
     var chosen = linked ? linked.id : '';
     var newName = h('input', { type: 'text', value: suggestName(found.dir), 'aria-label': '새 사이트 주소 이름', maxlength: '63', spellcheck: 'false' });
     var team = h('select', { 'aria-label': '팀' }, teams.map(function (t) { return h('option', { value: t.slug }, t.name || t.slug); }));

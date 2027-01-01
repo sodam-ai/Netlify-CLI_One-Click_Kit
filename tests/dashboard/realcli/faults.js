@@ -231,6 +231,8 @@ async function closeFull(ctx) {
   const ended = await gone(ctx, 30000);
   await ctx.sleep(3000);
   const files = ctx.state.log.some((e) => e.method !== 'GET' && /"files"/.test(e.body));
+  const left = fs.existsSync(ctx.work) ? fs.readdirSync(ctx.work).filter((f) => /^(out|err)-/.test(f)) : [];
+  ctx.say('closing during a full upload leaves no raw tool output on this PC', left.length === 0, left);
   ctx.say('closing during a full upload: it is stopped and no file is sent', began && ended && !later().length && !files, { began, ended, later: later().map((e) => e.method + ' ' + e.path), files });
 }
 closeFull.own = true;

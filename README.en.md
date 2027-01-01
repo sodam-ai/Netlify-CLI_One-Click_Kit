@@ -111,7 +111,7 @@ Double-click `시작하기.bat` ("Start here") and a **helper window** opens.
 |---|---|
 | The kit | The folder you unzip it to (e.g. `C:\Tools\netlify-kit`) |
 | Netlify tool | `%APPDATA%\npm` |
-| Netlify login information and settings | `%APPDATA%\netlify\Config\config.json` |
+| Netlify login information and settings | `%APPDATA%\netlify\Config\config.json` (after a black-window login the key is in Windows Credential Manager instead) |
 | Sites the helper remembers | `%LOCALAPPDATA%\NetlifyOneClickKit` |
 | Node.js | Usually `C:\Program Files\nodejs` |
 
@@ -610,7 +610,7 @@ sequenceDiagram
 |---|---|
 | 1 | The helper window and helper program talk **only inside your PC** |
 | 2 | You approve the login yourself on Netlify's web page |
-| 3 | The login key is saved in `%APPDATA%\netlify\Config\config.json` |
+| 3 | The login key stays on this PC: in `%APPDATA%\netlify\Config\config.json` after logging in from the helper window, or in Windows Credential Manager after logging in from a black window |
 | 4 | When you upload, **the checked files** are sent to Netlify. For a trusted-folder project, the Netlify tool sends what it builds, plus the functions |
 | 5 | netlify-cli sends **usage statistics** to Netlify by default |
 
@@ -646,7 +646,7 @@ The kit's code has no feature that sends information to its author.
 
 ### 18.3 What you should do
 
-- `config.json` contains your login key **as is**. Never send it to anyone or show it on screen.
+- `config.json` may contain your login key **as is**. Never send it to anyone or show it on screen.
 - On a shared PC, **[로그아웃]** (Log out) when you finish.
 - Make sure the folder you upload has no personal data, passwords, or private material.
 - When run, the kit removes the "downloaded from the internet" block on files in its own folder and runs its scripts with a PowerShell execution policy bypass (`-ExecutionPolicy Bypass`). On a company PC, check with your administrator.

@@ -179,6 +179,10 @@ try {
   Check 'sites list mapped' { @($r.result).Count -eq 1 -and $r.result[0].id -eq 's1' -and $r.result[0].url -eq 'https://my-site.netlify.app' }
   Check 'sites list hides account data' { (ConvertTo-Json -InputObject $r.raw -Depth 6) -notmatch 'example\.com' }
   Check 'teams list' { (Act @{ act = 'teams' }).result[0].slug -eq 'team1' }
+  Ctl @{ noSites = $true }
+  $r = Act @{ act = 'sites' }
+  Check 'a new account with no sites gets an empty list, not an error' { $r.ok -and (Req 'GET' '/api/job').text -match '"result":\[\]' }
+  Ctl @{}
 
   # --- looking after a site that exists ---
   ResetCalls
@@ -367,6 +371,10 @@ try {
   Remove-Item -LiteralPath (Join-Path $site '.netlify') -Recurse -Force
   Check 'inspect remembers the site this folder went to' { (Req 'POST' '/api/inspect' @{ dir = $site }).json.linked -eq 'new-brand-new' }
   Check 'bad site name refused' { (Act @{ act = 'deploy'; dir = $site; newName = 'Bad Name!'; team = 'team1' }).err -eq 'name' }
+  # the folder's own note can point at a site that is gone, so the window's record is sent along too
+  Put (Join-Path $site '.netlify\state.json') '{"siteId":"gone-site"}'
+  Check 'inspect also sends the site the window remembers' { $i = (Req 'POST' '/api/inspect' @{ dir = $site }).json; $i.linked -eq 'gone-site' -and $i.saved -eq 'new-brand-new' }
+  Remove-Item -LiteralPath (Join-Path $site '.netlify') -Recurse -Force
   Check 'no target refused' { (Act @{ act = 'deploy'; dir = $site }).err -eq 'target' }
 
   Put (Join-Path $site 'server.pem')
@@ -531,6 +539,15 @@ try {
   if ($env:APPDATA.StartsWith($tmp) -and $env:USERPROFILE.StartsWith($tmp) -and $env:LOCALAPPDATA.StartsWith($tmp) -and $env:npm_config_prefix.StartsWith($tmp)) {
     Put (Join-Path $appdata 'netlify\Config\config.json') '{"userId":"u1","users":{"u1":{"name":"Tester","auth":{"token":"t"}}}}'
     Check 'info: logged in with name' { $n = (Req 'GET' '/api/info').json.login; $n.in -and $n.name -eq 'Tester' }
+    # a login done in a black window: the tool keeps the token in Windows Credential Manager, not in this file
+    $loginFile = Join-Path $appdata 'netlify\Config\config.json'
+    Put $loginFile '{"userId":"u1","users":{"u1":{"id":"u1","name":"Tester","auth":{"github":{}}}}}'
+    Check 'info: a token kept by Windows still counts as logged in' { $n = (Req 'GET' '/api/info').json.login; $n.in -and $n.name -eq 'Tester' }
+    Put $loginFile '{"userId":"u1","a":1,"A":2,"users":{"u1":{"auth":{"github":{}}}}}'
+    Check 'info: the same when the file cannot be read as data' { (Req 'GET' '/api/info').json.login.in }
+    Put $loginFile '{"userId":null,"users":{}}'
+    Check 'info: after logout it says not logged in' { -not (Req 'GET' '/api/info').json.login.in }
+    Put $loginFile '{"userId":"u1","users":{"u1":{"auth":{"token":"t"}}}}'
     $pv = (Req 'GET' '/api/removal-preview').json
     Check 'removal preview lists what exists' { @($pv.items | Where-Object { $_.exists }).Count -ge 2 }
     Check 'uninstall without YES does nothing' { (Act @{ act = 'uninstall'; confirm = 'yes' }).err -eq 'confirm' -and (Test-Path -LiteralPath $cli) }
@@ -540,6 +557,12 @@ try {
     Check 'removal preview names the helper notes' { @($pv.items | Where-Object { $_.path -eq $data -and $_.exists }).Count -eq 1 }
     Check 'uninstall removes and verifies' { $r.ok -and -not (Test-Path -LiteralPath $cli) -and -not (Test-Path -LiteralPath (Join-Path $appdata 'netlify')) }
     Check 'the helper notes are removed too' { -not (Test-Path -LiteralPath $data) }
+    # a file another program holds open cannot be deleted
+    $held = Join-Path $appdata 'netlify\Config\config.json'
+    Put $held '{}'
+    $lock = [IO.File]::Open($held, 'Open', 'Read', 'None')
+    try { $said = (& "$env:ComSpec" /d /c "`"$(Join-Path $kit 'UNINSTALL.bat')`" --gui YES") -join "`n"; $code = $LASTEXITCODE } finally { $lock.Close() }
+    Check 'a folder that cannot be removed is not reported as all done' { $code -eq 1 -and (Test-Path -LiteralPath $held) -and $said -notmatch 'ALL DONE' }
   } else { $script:fail++; Write-Host 'FAIL environment is not redirected; uninstall tests skipped' }
 
   [void](Req 'POST' '/api/quit')
