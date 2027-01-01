@@ -1,5 +1,5 @@
 ﻿# Dashboard server of the Netlify One-Click Kit. Listens on 127.0.0.1 only.
-# Started by lib\open_dashboard.bat. Writes <WorkDir>\ready ("port token") or <WorkDir>\fail.
+# Started by 시작하기.bat. Writes <WorkDir>\ready ("port token") or <WorkDir>\fail.
 # KIT_* environment variables exist for tests\dashboard.
 param(
   [string]$Screen = 'home',
@@ -107,7 +107,7 @@ function Get-CliInfo {
   return @{ found = $true; version = $v }
 }
 
-# same check as lib\start.ps1; only the display name ever leaves this function
+# only the display name ever leaves this function
 function Get-LoginInfo {
   if ($env:NETLIFY_AUTH_TOKEN) { return @{ in = $true; name = '' } }
   $cfg = Join-Path $env:APPDATA 'netlify\Config\config.json'
@@ -169,8 +169,10 @@ function New-NodeStep([string[]]$cliArgs, [string]$cwd, [scriptblock]$take) {
   return @{ file = (Find-Node); args = (ConvertTo-ArgString (@((Find-Cli)) + $cliArgs)); cwd = $cwd; enc = 65001; take = $take }
 }
 
-function New-BatStep([string]$bat, [string]$tail, [scriptblock]$take) {
-  return @{ file = $env:ComSpec; args = ('/d /s /c ""' + $bat + '" ' + $tail + '"'); cwd = $kit; enc = 949; take = $take }
+function New-SetupStep([string[]]$more, [scriptblock]$take) {
+  $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+  $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $kit 'lib\setup.ps1')) + $more
+  return @{ file = $ps; args = (ConvertTo-ArgString $a); cwd = $kit; enc = 65001; take = $take }
 }
 
 # a hidden program with no keyboard input; its output goes to two files
@@ -416,7 +418,7 @@ function Invoke-Act($b) {
       $t.steps.Enqueue((New-NodeStep @('--version') $kit { param($t, $out) $t.result = @{ version = ([string]$out).Trim() }; return $null }))
       return $null
     }
-    $steps = @((New-BatStep (Join-Path $kit 'INSTALL.bat') '--gui' $take))
+    $steps = @((New-SetupStep @('-Action', 'install') $take))
     $extra = @{ showLog = $true; exitMap = @{ 2 = 'nonode'; 3 = 'failed' } }
   } elseif ($act -eq 'uninstall') {
     if ([string]$b.confirm -cne 'YES') { return Refuse 'confirm' }
@@ -428,7 +430,7 @@ function Invoke-Act($b) {
       if ($left.Count -gt 0) { $t.result = $null; return 'leftover' }
       return $null
     }
-    $steps = @((New-BatStep (Join-Path $kit 'UNINSTALL.bat') '--gui YES' $take))
+    $steps = @((New-SetupStep @('-Action', 'uninstall', '-Answer', 'YES') $take))
     $extra = @{ showLog = $true; exitMap = @{ 1 = 'leftover' } }
   } else {
     if (-not (Find-Node)) { return Refuse 'nonode' }
@@ -641,8 +643,6 @@ function Open-Kind($b) {
     $doc = Join-Path $kit '사용설명서.pdf'
     if (-not (Test-Path -LiteralPath $doc)) { $doc = Join-Path $kit '사용설명서.md' }
     Open-Outside 'explorer.exe' ('"' + $doc + '"')
-  } elseif ($kind -eq 'advanced') {
-    Open-Outside $env:ComSpec ('/k ""' + (Join-Path $kit 'RUN.bat') + '" --classic"')
   } else { return $false }
   return $true
 }
@@ -742,7 +742,7 @@ try {
     try { $l.Start(); $script:listener = $l; $port = $try } catch { $l.Close() }
   }
   if (-not $script:listener) { throw 'no-port' }
-  # same as lib\start.ps1: lift the "downloaded from the internet" block on the kit's own files
+  # lift the "downloaded from the internet" block on the kit's own files
   Unblock-Kit $kit
   if (Test-Path -LiteralPath (Join-Path $WorkDir 'abort')) { throw 'aborted' }
   if ($exe) {
