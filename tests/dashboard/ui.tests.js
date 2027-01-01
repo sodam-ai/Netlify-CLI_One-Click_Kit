@@ -144,8 +144,11 @@ async function main() {
   check('choosing a folder goes straight to the target screen', await p.until('target'));
   check('target screen has nothing to type', (await p.typing()) === 0);
   check('target screen fits 400', await p.shot('target-400.png', 400));
+  await p.js(`window.__real = window.fetch; window.fetch = (u, o) => u === '/api/run' ? new Promise((r) => setTimeout(r, 1500)).then(() => window.__real(u, o)) : window.__real(u, o)`);
   await p.click('preview');
+  check('the upload screen says to keep the window open', (await p.until('working')) && /창을 닫지 마세요/.test(await p.text()));
   check('preview result', await p.until('result'));
+  await p.js('window.fetch = window.__real');
   check('preview address shown', /d1--my-site\.netlify\.app/.test(await p.text()));
   check('result screenshot', await p.shot('result-760.png', 760));
   await p.click('republish');

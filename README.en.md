@@ -191,7 +191,7 @@ netlify --version
 
 - To add `--classic`, open **Command Prompt**, go to the kit folder, and type the line.
 - If the helper window cannot open (for example, no Edge or Chrome), the black window opens automatically.
-- To finish, click **[닫기]** (Close) or close the window. The background helper exits by itself (after the current job, if one is running).
+- To finish, click **[닫기]** (Close) or close the window. The background helper exits by itself. If a job is running it finishes first, except a **full upload, a build, or installing the project's parts**: closing the window stops those. Keep the window open while uploading.
 
 ## 9. Configuration
 

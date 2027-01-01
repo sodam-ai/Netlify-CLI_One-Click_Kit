@@ -481,7 +481,7 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
   }
 
   async function deploy(body, dir, prod) {
-    var log = working(prod ? '진짜로 공개하는 중입니다' : '올리는 중입니다', '파일이 많으면 조금 걸려요.');
+    var log = working(prod ? '진짜로 공개하는 중입니다' : '올리는 중입니다', '파일이 많으면 조금 걸려요. 끝날 때까지 창을 닫지 마세요.');
     result(await job(body, log), dir, false, body.ackSecrets, body.trust, body.newName);
   }
 
