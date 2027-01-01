@@ -83,6 +83,8 @@ Double-click `시작하기.bat` and an **app-like window** opens.
 
 ## 4. Download & unblock
 
+**Where to get it:** download **Source code (zip)** of the latest version (`v1.1.0`) from [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases).
+
 Windows sometimes **locks** files downloaded from the internet. Just unblock them.
 
 - **Method 1 (easiest):** **Before** unzipping, right-click the zip → **Properties → check 'Unblock' at the bottom → OK**. Then unzip.
@@ -153,7 +155,7 @@ No website of your own yet? Fine.
    - **[미리보기로 올리기]** (Preview) — your real site stays; only a temporary address is made. Anyone who knows it may be able to open it, depending on account settings.
    - **[진짜 공개 — site name]** (Publish) — the public address changes at once. **It starts as soon as you press it**, so check the name first.
 
-- **If server code sits inside the folder being uploaded**, function folders and settings files such as `package.json` are left out of the pages. Anyone who knows the address can read the other files. A layout where the build writes beside the function code is not uploaded: put your pages in a `public` folder and write `publish = "public"` in `netlify.toml`.
+- **If server code sits inside the folder being uploaded**, function folders are left out of the pages. If the folder being uploaded is the project folder itself, settings files such as `package.json` and `netlify.toml` are left out too. Anyone who knows the address can read the other files. A layout where the build writes beside the function code is not uploaded: put your pages in a `public` folder and write `publish = "public"` in `netlify.toml`.
 
 **Safety:** a whole drive, your user folder, Desktop/Documents/Downloads and the kit folder cannot be uploaded. Key files (`.pem` `.key` `.pfx` `.p12` `.ppk` `id_rsa` and the like) block the upload; files that may hold secrets (password, secret or credential in the name, or `.env` `.sql` `.db` `.bak` `.csv` and the like) are pointed out; unbuilt projects that would show a blank page and folders containing links that point elsewhere are blocked. A normal upload copies only the checked files into a temporary folder and uploads that copy (a project you confirmed as trusted runs in its own folder). **Still check the file list yourself**: passwords written inside files are not detected.
 
@@ -166,6 +168,7 @@ No website of your own yet? Fine.
 3. When an address appears press **[열어 보기]** (Open); press **[중지]** (Stop) when done. Closing the helper window also stops the server, and a build that never ends.
 
 - ⚠️ Programs in that folder run on your computer. Choose **only folders you trust**.
+- ⚠️ **If you are logged in and the folder's site is known** (uploaded before, or linked), the **environment variables saved on that Netlify site (secret values included)** are fetched and passed to the programs in that folder.
 - It **does not run** if `publish` or `base` in `netlify.toml` points outside the chosen folder or goes through a link, or if the settings file cannot be read.
 - ⚠️ A running server **may be reachable from other devices on the same Wi-Fi.** Do not start it on cafe or office Wi-Fi.
 - The first time may take a few minutes while the tool downloads extra parts, and it may create a `.netlify` folder there.
@@ -222,6 +225,7 @@ double-click 시작하기.bat
 | 비밀 열쇠 파일 (secret key file) | Move that file out of the folder and pick again |
 | 이 폴더는 바로 올릴 수 없어요 (this folder cannot be uploaded) | Fix what the screen says. A block means nothing was uploaded |
 | 도우미가 꺼졌어요 (helper stopped) | Close the window and double-click `시작하기.bat` again |
+| `Extract the whole ZIP first` in the black window | The ZIP was not extracted, or `시작하기.bat` was moved out alone. **Extract All**, then run it from that folder |
 | No window opens and the black window shows a message | Follow the reason shown. The same text is kept in `%LOCALAPPDATA%\NetlifyOneClickKit\last-start-error.txt` |
 
 ### If internet or install fails (one step at a time)
@@ -253,7 +257,7 @@ double-click 시작하기.bat
 ### Where your data is stored (Windows)
 - **Login key & settings:** `%APPDATA%\netlify\Config\config.json`
   (If you log in yourself from Command Prompt, the key is kept in Windows **Credential Manager** instead of this file.)
-- **What the window remembers (folder ↔ site, no secrets):** `%LOCALAPPDATA%\NetlifyOneClickKit`
+- **What the window remembers (folder ↔ site, and why it last failed to open; no secrets):** `%LOCALAPPDATA%\NetlifyOneClickKit`
 - **Where the Netlify tool installs:** `%APPDATA%\npm` (user folder — that's why no admin is needed)
 - **Note:** `%APPDATA%` is usually `C:\Users\(your name)\AppData\Roaming`.
 
