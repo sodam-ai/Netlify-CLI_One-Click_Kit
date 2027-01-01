@@ -13,20 +13,26 @@ function Get-FolderScan($v, [string]$dir, $files = $null) {
   $top = Get-FullDir $dir
   $seen = Get-FullDir $from
   $also = @()
+  $inBase = @()
   # netlify's own upload can take another folder than the one named here (a base folder in the
   # settings file or on the website), so the whole chosen folder is checked as well
   if ($v.mode -eq 'full') {
     if ($seen -ine $top) { $also = @($top) }
-    # the walk skips dot names and node_modules: such a folder under base is looked at by itself
-    $also += @($v.baseDirs | Where-Object { $_ -and (Test-Path -LiteralPath $_) -and (Get-FullDir $_).Substring($top.Length) -match '\\(\.|node_modules(\\|$))' })
+    # the walk skips dot names and node_modules, which netlify does upload from a folder under
+    # base: every such folder is looked at by itself
+    $inBase = @($v.baseDirs | Where-Object { $_ -and (Test-Path -LiteralPath $_) -and (Get-FullDir $_) -ine $top -and (Get-FullDir $_) -ine $seen } | Select-Object -Unique)
+    $also += $inBase
   }
   elseif ($code -and (Test-Path -LiteralPath $code) -and -not (Test-Under (Get-FullDir $code) $seen)) { $also = @($code) }
   foreach ($extra in $also) {
     $more = Get-UploadScan $extra -Project $dir
     # what the first pass already listed is not listed a second time under a longer name
     $done = if ((Get-FullDir $extra) -ieq $top -and $seen -ine $top) { $seen.Substring($top.Length).TrimStart('\') + '\' } else { '' }
+    # named from the chosen folder, so the same file is listed once
+    $under = if ($inBase -contains $extra) { (Get-FullDir $extra).Substring($top.Length).TrimStart('\') + '\' } else { '' }
     foreach ($k in @('keys', 'suspicious', 'links', 'unread')) {
-      $scan[$k] = @($scan[$k]) + @($more[$k] | Where-Object { $_ -and -not ($done -and $_.StartsWith($done, [StringComparison]::OrdinalIgnoreCase)) })
+      $new = @($more[$k] | Where-Object { $_ -and -not ($done -and $_.StartsWith($done, [StringComparison]::OrdinalIgnoreCase)) } | ForEach-Object { $under + $_ })
+      $scan[$k] = @((@($scan[$k]) + $new) | Where-Object { $_ } | Select-Object -Unique)
     }
     $scan.capped = $scan.capped -or $more.capped
   }

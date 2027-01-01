@@ -14,7 +14,7 @@ Double-click `시작하기.bat` ("Start here") and a **helper window** opens.
 | Cost of the kit | Free (Apache License 2.0) |
 | Cost of the Netlify service | A free plan exists. See [Cost](#44-cost-free-and-paid) for limits |
 | Made by | SoDam AI Studio. An **independent tool, not affiliated with or endorsed by Netlify, Inc.** |
-| What this guide describes | GitHub `main` (2027-01-01). The `v1.0.0` ZIP under [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) **does not include** later features and fixes |
+| What this guide describes | GitHub `main` (2027-01-01). The `v1.0.0` ZIP under [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) **does not include** later features and **security fixes** |
 
 **Where should I start?**
 
@@ -275,14 +275,14 @@ The helper runs **the command written there**. Before that, installing packages 
 | `netlify.toml` also sets `publish` to a different folder elsewhere (such as `[context.…]`) | The folder that was checked and the folder that goes up would differ | Remove that line or make it match `publish` in `[build]` |
 | There is a `base` and the chosen folder sits inside a larger git project, or `base` points outside the chosen folder, or a second `netlify.toml` in the `base` folder sets anything besides redirects and headers, or a folder inside a larger git project names a functions folder outside it | Files that were never checked could be uploaded | Choose the top folder of the git project, or merge the settings into one file |
 | **Run on my computer**, or an upload by the netlify tool itself, in a folder whose `netlify.toml` cannot be read | The kit cannot tell which folder would be served | Fix the typo in the settings file |
-| A private key file (`.pem`, `.key` and the like) **anywhere** in a project that the netlify tool uploads itself | A `base` setting (in the file or on the Netlify website) can make another folder go up, so the whole chosen folder is checked | Move the key file out of the project |
+| A private key file (`.pem`, `.key` and the like) inside a project that the netlify tool uploads itself. Folders starting with a dot and `node_modules` are skipped, but a published folder under `base` is checked including its `node_modules` | A `base` setting (in the file or on the Netlify website) can make another folder go up, so the whole chosen folder is checked | Move the key file out of the project |
 | A network folder (starting with `\\`) that needs a build or parts | Commands would run in the Windows folder | Copy it to a folder on your PC |
 | A folder with server features or settings such as `base` or plugins | Usually not blocked; it **asks first**, because programs in the folder will run on your PC. It **is blocked** if server code sits inside the published folder and there is a `base`, build command, plugin or context setting, or the published folder is itself a code folder | If you trust it, press **[믿는 폴더예요, 계속]**. If blocked, move the pages into `public` and set `publish = "public"` in `netlify.toml` |
 | A folder that contains a junction or symbolic link | Other files on your PC could be uploaded with it | Move it out or replace it with real files |
 
 - Files with `password`, `secret`, `credential` or `service account` in their names, or ending in `.env`, `.sql`, `.sqlite`, `.db`, `.bak`, `.kdbx` or `.csv`, trigger a **warning**. If uploaded, others can see them, so check first. If such a file appears after the list was shown, publishing stops and tells you again.
 - Files starting with a dot (such as `.env`, except `.well-known`) are not uploaded.
-- A `node_modules` folder is left out **only at the top of the folder you chose**. Inside a finished-build folder it is uploaded, and the safety check then looks inside it too.
+- When **the whole chosen folder** is uploaded, `node_modules` folders are left out at any depth. When **only a finished-build folder (publish)** is uploaded, a `node_modules` inside it is uploaded too, and the safety check then looks inside it.
 - A normal upload copies **only the checked files into a temporary folder and uploads that copy.** The netlify tool does not run inside your folder, and the temporary folder is deleted when the job ends. `_redirects` and `_headers` files still apply. **Exceptions:** projects you confirmed as trusted, and [Run on my computer](#105-run-on-my-computer), run inside that folder. Files a build creates cannot be checked beforehand.
 - These checks **cannot find every secret.** Look through your files yourself before uploading.
 
@@ -325,6 +325,7 @@ Press **[내 컴퓨터에서 실행]**, choose your project folder, then choose 
 | 함수 서버 켜기 (Functions server) | Runs only the server functions | A `netlify/functions` folder |
 
 - **Programs in that folder run on your PC.** Use it only with folders you trust.
+- It **does not run** if `publish` or `base` in `netlify.toml` points outside the chosen folder or goes through a link, or if `netlify.toml` cannot be read, because files above the folder could become visible.
 - Pressing **[중지]** (stop) or closing the helper window also stops the server. Closing the window also stops a build that never ends.
 - **Other devices on the same Wi-Fi may be able to reach the server** (this is how the netlify tool works). Do not start it on shared Wi-Fi such as a cafe or office.
 - If `package.json` lists packages, `npm install` runs first.
@@ -434,6 +435,12 @@ Try **[문제 진단]** (Diagnosis) on the home screen first. **[자세히 보�
 | Garbled text or broken menu in the black window | Remove symbols such as `&` from the kit folder path |
 
 ## 14. FAQ
+
+<details>
+<summary><b>Why is a folder that used to upload now blocked?</b></summary>
+
+Security fixes widened what is checked. Read the reason on the screen and follow the table in [10.2](#102-when-the-helper-blocks-an-upload). A block means nothing was uploaded.
+</details>
 
 <details>
 <summary><b>Can I use it without knowing how to code?</b></summary>
@@ -720,6 +727,7 @@ The kit's code has no feature that sends information to its author.
 | No time limit | If the network drops, an upload, install or build can wait forever |
 | Secret check | It looks at file names and types, so it **cannot find secrets written inside files** |
 | Running on your computer | Other devices on the same Wi-Fi can connect, and the tool may add a line to `.gitignore` |
+| Reading settings | The kit reads `netlify.toml` with the netlify tool's own parser and blocks risky settings, but it may not mirror every behavior of the tool. In particular, for a site with **`base` set on the Netlify website** the kit cannot see that value and may miss a `node_modules` inside the published folder. Settings that pack files into server functions, such as `included_files`, are not checked |
 | Scope of checking | Development tests used a fake Netlify. **Login and upload with a real Netlify account have not been checked yet.** Neither have real credential storage, installation on a new PC without Node.js, or Windows 10. Start with the practice upload |
 
 ## 19. For developers and administrators: test, build, distribute
@@ -742,7 +750,7 @@ Results on Windows 11, 2027-01-01:
 
 | Suite | What it covers | Passed / failed |
 |---|---|---|
-| `rules` | Which folders may be uploaded | 118 / 0 |
+| `rules` | Which folders may be uploaded | 164 / 0 |
 | `server` | Helper program | 154 / 0 |
 | `launcher` | bat files and black window | 21 / 0 |
 | `ui` | Screens (Edge) | 86 / 0 |
@@ -785,6 +793,23 @@ flowchart LR
 Compiled from Git commits, pull requests and releases. Click to expand. The only version published under Releases is `v1.0.0`.
 
 <details open>
+<summary><b>2027-01-01 · Security fixes for what gets uploaded and served (PR #9 to #11 and follow-up)</b></summary>
+
+- Fixed: a `publish` written elsewhere in `netlify.toml` (`[context.…]`, `[Build]`) could upload a folder that was never checked
+- Fixed: a `base` setting (in the file or on the Netlify website) and dot or `node_modules` folders could carry private key files up unchecked
+- Fixed: other capitals in setting names, or the `[functions."*"]` form, could upload server functions from outside the folder
+- Fixed: **Run on my computer** could show files from outside the chosen folder
+- Fixed: builds and installs in a network folder ran in the Windows folder
+- Changed behavior: in these cases nothing is uploaded or run, and the reason is shown
+</details>
+
+<details>
+<summary><b>2027-01-01 · READMEs reorganized (PR #8)</b></summary>
+
+- Reorganized the contents, explanations and diagrams of both READMEs to match the code
+</details>
+
+<details>
 <summary><b>2027-01-01 · Fixes from the pre-release check (PR #7)</b></summary>
 
 - Fixed: a newly registered account (no sites) could not make its first upload

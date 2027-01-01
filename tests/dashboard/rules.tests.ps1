@@ -317,6 +317,25 @@ try {
   try { Check 'a linked publish folder under base is not run' { -not (Get-LocalFolder (At 'j2\site')).ok } }
   finally { [IO.Directory]::Delete((Join-Path $tmp 'j2\site\web\dist')) }
 
+  # netlify takes the same settings under other capitals and under [functions."*"]
+  foreach ($case in @(
+      @('fc1', "[build]`nFunctions = `"../shared`"`n", 'a capital Functions key above the folder is refused'),
+      @('fc2', "[Build]`nfunctions = `"../shared`"`n", 'a capital [Build] section naming a folder above is refused'),
+      @('fc3', "[functions.`"*`"]`ndirectory = `"../shared`"`n", 'a wildcard functions folder above is refused'))) {
+    Put ('git\' + $case[0] + '\index.html'); Put ('git\' + $case[0] + '\netlify.toml') $case[1]
+    $at = At ('git\' + $case[0])
+    Check $case[2] { (V $at).code -eq 'base' }
+  }
+  Put 'git\fc4\index.html'; Put 'git\fc4\netlify.toml' "[functions.`"*`"]`ndirectory = `"api`"`n"
+  Check 'its own wildcard functions folder is still fine' { (V (At 'git\fc4')).ok }
+  Put 'b12\web\index.html'; Put 'b12\netlify.toml' "[build]`nbase = `"web`"`n"; Put 'b12\web\netlify.toml' "[functions.`"*`"]`ndirectory = `"other`"`n"
+  Check 'a second netlify.toml in base with a wildcard functions folder is refused' { (V (At 'b12')).code -eq 'base' }
+  Put 'b13\index.html'; Put 'b13\web\dist\index.html'; Put 'b13\web\dist\node_modules\x\server.pem'
+  Put 'b13\netlify.toml' "[build]`nbase = `"web`"`npublish = `"dist`"`n"
+  Check 'node_modules inside the publish folder under base is checked' { @((Scan 'b13').keys) -contains 'web\dist\node_modules\x\server.pem' }
+  Put 'b14\index.html'; Put 'b14\web\server.pem'; Put 'b14\netlify.toml' "[build]`nbase = `"web`"`n"
+  Check 'a file under base is listed once' { @((Scan 'b14').keys).Count -eq 1 }
+
   # a settings file the kit cannot read must not switch the local checks off
   Put 'u\in\index.html'; Put 'u\in\netlify.toml' "[build]`npublish = `"../`"`n[Context.x]`npublish = { toString = 1, valueOf = 1 }`n"
   Check 'an odd publish value does not blind the reader' { -not (Get-LocalFolder (At 'u\in')).ok }
