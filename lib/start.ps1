@@ -155,6 +155,7 @@ function New-ClassicStage([string]$target) {
     $scan = Get-UploadScan $v.publishDir -Project (Get-FullDir $target) -Files $files
     $blocked = @($scan.links) + @($scan.keys)
     if ($blocked.Count) { Write-Host ('  올리면 안 되는 파일이 있어요: ' + ($blocked -join ', ')) -ForegroundColor Red; return $null }
+    if (@($scan.unread).Count) { Write-Host ('  열 수 없는 폴더가 있어 올리지 않았어요: ' + (@($scan.unread) -join ', ')) -ForegroundColor Red; return $null }
     if ($scan.count -eq 0 -or $scan.capped) { Write-Host '  올릴 파일이 없거나 너무 많아요.' -ForegroundColor Yellow; return $null }
     if (@($scan.suspicious).Count) {
         Write-Host ('  비밀 정보일 수 있는 파일: ' + (@($scan.suspicious) -join ', ')) -ForegroundColor Yellow

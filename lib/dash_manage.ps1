@@ -17,11 +17,39 @@ function New-SiteCommand([string]$siteId, [string[]]$cliArgs, [scriptblock]$take
   return $step
 }
 
-# only the names leave this PC's memory: values stay on Netlify
+# netlify-cli's env:list answers "nothing" when Netlify cannot be reached and shows only one
+# environment, so the names are asked for directly. Only the names leave this PC's memory.
+function New-EnvListStep($t, [hashtable]$query, [scriptblock]$take) {
+  return New-SiteCommand $t.siteId @('api', 'getEnvVars', '--data', (ConvertTo-Json -Compress -InputObject $query)) $take
+}
+
+function Get-EnvKeys($list) { return @(@($list) | ForEach-Object { [string]$_.key } | Where-Object { $_ } | Sort-Object -Unique) }
+
+$takeEnvSite = {
+  param($t, $out)
+  $site = Get-LastJson $out
+  $t.account = if ($site.account_slug) { [string]$site.account_slug } else { [string]$site.account_id }
+  if (-not $t.account) { return 'badoutput' }
+  $t.steps.Enqueue((New-EnvListStep $t @{ account_id = $t.account; site_id = $t.siteId } $takeEnvNames))
+  return $null
+}
+
 $takeEnvNames = {
   param($t, $out)
-  $o = Get-LastJson $out
-  $t.result = @{ names = @($o.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) }
+  $list = Get-LastJson $out
+  if ($null -eq $list) { return 'badoutput' }
+  $t.result = @{ names = (Get-EnvKeys $list); shared = @() }
+  # values set for the whole team; some members may not read them, so a failure here is let pass
+  $step = New-EnvListStep $t @{ account_id = $t.account } $takeEnvShared
+  $step.optional = $true
+  $t.steps.Enqueue($step)
+  return $null
+}
+
+$takeEnvShared = {
+  param($t, $out)
+  $own = $t.result.names
+  $t.result.shared = @((Get-EnvKeys (Get-LastJson $out)) | Where-Object { $own -cnotcontains $_ })
   return $null
 }
 
@@ -61,7 +89,7 @@ $takeSiteCreated = {
 
 function Get-EnvChange($b, [string]$siteId) {
   $key = [string]$b.key
-  if ($key -notmatch '^[A-Za-z_][A-Za-z0-9_]{0,254}$') { return @{ no = (Refuse 'envkey') } }
+  if ($key -notmatch '^[A-Za-z_][A-Za-z0-9_]{0,254}\z') { return @{ no = (Refuse 'envkey') } }
   if ([string]$b.confirm -cne 'YES') { return @{ no = (Refuse 'confirm') } }
   if ([string]$b.act -eq 'site-env-unset') {
     return @{ step = (New-SiteCommand $siteId @('env:unset', $key, '--force') $null) }
@@ -75,12 +103,12 @@ function Get-EnvChange($b, [string]$siteId) {
 function Get-SiteStepFor($b, [string]$siteId) {
   $data = ConvertTo-Json -Compress -InputObject @{ site_id = $siteId; per_page = 15 }
   switch ([string]$b.act) {
-    'site-env' { return @{ step = (New-SiteCommand $siteId @('env:list', '--json') $takeEnvNames) } }
+    'site-env' { return @{ step = (New-SiteCommand $siteId @('api', 'getSite', '--data', (ConvertTo-Json -Compress -InputObject @{ site_id = $siteId })) $takeEnvSite) } }
     'site-deploys' { return @{ step = (New-SiteCommand $siteId @('api', 'listSiteDeploys', '--data', $data) $takeDeploys) } }
     'site-functions' { return @{ step = (New-SiteCommand $siteId @('api', 'searchSiteFunctions', '--data', $data) $takeFunctions) } }
     'site-logs' {
       $since = [string]$b.since
-      if ($since -notmatch '^(1h|24h|7d)$') { return @{ no = (Refuse 'since') } }
+      if ($since -notmatch '^(1h|24h|7d)\z') { return @{ no = (Refuse 'since') } }
       return @{ step = (New-SiteCommand $siteId @('logs', '--since', $since) $takeLogs) }
     }
     default { return Get-EnvChange $b $siteId }
@@ -96,8 +124,8 @@ function Get-ManageRequest($b) {
     return @{ steps = @((New-NodeStep $a (Get-ManageDir) $takeSiteCreated)); extra = @{} }
   }
   $siteId = [string]$b.siteId
-  if ($siteId -notmatch '^[A-Za-z0-9-]+$') { return @{ no = (Refuse 'target') } }
+  if ($siteId -notmatch '^[A-Za-z0-9-]+\z') { return @{ no = (Refuse 'target') } }
   $r = Get-SiteStepFor $b $siteId
   if ($r.no) { return $r }
-  return @{ steps = @($r.step); extra = @{} }
+  return @{ steps = @($r.step); extra = @{ siteId = $siteId; account = '' } }
 }

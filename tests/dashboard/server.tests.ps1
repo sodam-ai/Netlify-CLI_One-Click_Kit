@@ -43,6 +43,7 @@ if "%1"=="uninstall" goto :UN
 if "%1"=="run" goto :B
 if "%2"=="-g" goto :G
 md node_modules 2>nul
+echo {}>node_modules\.package-lock.json
 echo {"npm":"parts"}>>"%KIT_FAKE_LOG%"
 exit /b 0
 :B
@@ -68,7 +69,7 @@ $set = @{
   APPDATA = $appdata; LOCALAPPDATA = $local; USERPROFILE = $prof; npm_config_prefix = $prefix
   PATH = "$fakebin;$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
   KIT_NODE = $node; KIT_NETLIFY_JS = $cli; KIT_NETLIFY_CONFIG = (Join-Path $env:APPDATA 'npm\node_modules\netlify-cli\node_modules\@netlify\config'); KIT_BROWSER = 'none'; KIT_OPEN_LOG = $openLog; KIT_DATA_DIR = $data
-  KIT_NO_FRESH_PATH = '1'; KIT_FAKE_LOG = $callLog; KIT_FAKE_CTL = $ctl; KIT_FAKE_JS = (Join-Path $here 'fake-netlify.js')
+  KIT_NO_FRESH_PATH = '1'; KIT_SHORT_LIMIT = '15'; KIT_FAKE_LOG = $callLog; KIT_FAKE_CTL = $ctl; KIT_FAKE_JS = (Join-Path $here 'fake-netlify.js')
   KIT_FAKE_NPMFAIL = (Join-Path $tmp 'npmfail'); KIT_PICK = (Join-Path $tmp 'picked'); KIT_NODEVER_FILE = $nodeVerFile
   NETLIFY_AUTH_TOKEN = ''; KIT_WINGET = (Join-Path $tmp 'no-winget.exe')
 }
@@ -183,8 +184,24 @@ try {
   ResetCalls
   $r = Act @{ act = 'site-env'; siteId = 's1' }
   Check 'env list gives names only' { $r.ok -and (@($r.result.names) -join ',') -eq 'API_KEY,MODE' -and (ConvertTo-Json -InputObject $r.raw -Depth 6) -notmatch 'hidden-value' }
-  $c = @(Calls)[-1]
-  Check 'site commands run in the kit''s own folder and name the site' { $c.cwd.StartsWith($work) -and $c.site -eq 's1' -and ($c.argv -join ' ') -eq 'env:list --json' }
+  Check 'team-wide values are listed apart' { (@($r.result.shared) -join ',') -eq 'TEAM_WIDE' }
+  $c = @(Calls)[0]
+  Check 'site commands run in the kit''s own folder and name the site' { $c.cwd.StartsWith($work) -and $c.site -eq 's1' -and $c.argv[1] -eq 'getSite' }
+  Check 'names are asked from Netlify for every environment' { @(Calls)[1].argv[1] -eq 'getEnvVars' -and @(Calls)[1].argv[3] -match '"site_id":"s1"' -and @(Cmds) -notcontains 'env:list' }
+  Ctl @{ teamDenied = $true }
+  Check 'no right to read team values does not hide the site''s own' { $t = Act @{ act = 'site-env'; siteId = 's1' }; $t.ok -and @($t.result.names).Count -eq 2 -and @($t.result.shared).Count -eq 0 }
+  Ctl @{ fail = '401' }
+  Check 'an expired sign-in is not shown as "no values"' { $t = Act @{ act = 'site-env'; siteId = 's1' }; -not $t.ok -and $t.error -eq 'relogin' }
+  Ctl @{ hang = 'api' }
+  Check 'a lookup that never answers is given up' { $t = Act @{ act = 'site-env'; siteId = 's1' }; -not $t.ok -and $t.error -eq 'timeout' }
+  Ctl @{}
+  Check 'the next job runs after that' { (Act @{ act = 'teams' }).ok }
+  ResetCalls
+  Check 'a value ending in a line break is refused' { (Act @{ act = 'site-env'; siteId = "s1`n" }).err -eq 'target' -and (Act @{ act = 'site-logs'; siteId = 's1'; since = "1h`n" }).err -eq 'since' -and (Act @{ act = 'site-env-set'; siteId = 's1'; key = "A`n"; value = 'v'; confirm = 'YES' }).err -eq 'envkey' -and @(Cmds).Count -eq 0 }
+  Ctl @{ nameTaken = $true }
+  Check 'a taken name comes back as the name really made' { (Act @{ act = 'site-create'; newName = 'my-shop'; team = 'team1' }).result.name -eq 'my-shop-482' }
+  Ctl @{}
+  Check 'a folder path Windows cannot read is refused, not a server error' { $t = Req 'POST' '/api/local-inspect' @{ dir = 'C:\a|b<c>' }; $t.code -eq 200 -and -not $t.json.ok -and $t.json.message }
   ResetCalls
   Check 'env change needs a yes' { (Act @{ act = 'site-env-set'; siteId = 's1'; key = 'TOKEN'; value = 'v' }).err -eq 'confirm' }
   Check 'bad env name refused' { (Act @{ act = 'site-env-set'; siteId = 's1'; key = 'A B'; value = 'v'; confirm = 'YES' }).err -eq 'envkey' }
@@ -250,6 +267,19 @@ try {
   ResetCalls
   Check 'a key file still blocks it' { (Act @{ act = 'deploy'; dir = $full; siteId = 's1'; trust = 'YES' }).err -eq 'keys' -and @(Cmds).Count -eq 0 }
   Remove-Item -LiteralPath (Join-Path $full 'server.pem')
+  Ctl @{ failDeploy = 'Module not found: Error: Cannot resolve ./x (401 modules)' }
+  ResetCalls
+  Check 'a build error in netlify''s own upload makes no new site' { $t = Act @{ act = 'deploy'; dir = $full; siteId = 's1'; trust = 'YES' }; -not $t.ok -and $t.error -eq 'failed' -and @(Cmds) -notcontains 'sites:create' }
+  Ctl @{}
+  Put (Join-Path $full 'assets\a.png')
+  $closed = Join-Path $full 'assets'
+  & icacls.exe $closed /deny ($env:USERNAME + ':(RD)') | Out-Null
+  try {
+    ResetCalls
+    $t = Act @{ act = 'deploy'; dir = $full; siteId = 's1'; trust = 'YES' }
+    Check 'nothing goes up while a folder cannot be opened' { $t.err -eq 'unread' -and @($t.files) -contains 'assets' -and @(Cmds).Count -eq 0 }
+  } finally { & icacls.exe $closed /remove:d $env:USERNAME | Out-Null }
+  Remove-Item -LiteralPath $closed -Recurse -Force
 
   # --- running on this PC ---
   $dev = MkDir2 (Join-Path $tmp 'devsite')
@@ -359,7 +389,7 @@ try {
   # --- deploy: projects that build ---
   $proj = MkDir2 (Join-Path $tmp 'proj')
   Put (Join-Path $proj 'netlify.toml') "[build]`r`ncommand = `"npm run build`"`r`npublish = `"out`"`r`n"
-  Put (Join-Path $proj 'package.json') '{}'
+  Put (Join-Path $proj 'package.json') '{"devDependencies":{"x":"1"}}'
   ResetCalls
   Check 'deploy before build is refused' { (Act @{ act = 'deploy'; dir = $proj; siteId = 's1' }).err -eq 'build-first' -and @(Cmds).Count -eq 0 }
   Check 'parts need a yes' { (Act @{ act = 'parts'; dir = $proj }).err -eq 'confirm' }
@@ -434,6 +464,32 @@ try {
   $r = Act @{ act = 'practice' }
   Check 'deleted practice site is recreated once' { $r.ok -and @(Cmds | Where-Object { $_ -eq 'sites:create' }).Count -eq 1 }
 
+  # netlify says "Project not found" for every failed lookup: the site is asked about before it is believed
+  $kept = Join-Path $data 'practice.json'
+  $lost = 'Error: Project not found. Please rerun "netlify link"'
+  foreach ($case in @(@('JSONHTTPError: Internal Server Error', 'failed', 'a server fault'), @('getaddrinfo ENOTFOUND api.netlify.com', 'network', 'no internet'))) {
+    Ctl @{ failDeploy = $lost; siteError = $case[0] }
+    ResetCalls
+    $r = Act @{ act = 'practice' }
+    Check "$($case[2]) is not called a missing site" { -not $r.ok -and $r.error -eq $case[1] -and @(Cmds) -notcontains 'sites:create' -and (Test-Path -LiteralPath $kept) }
+  }
+  Ctl @{ failDeploy = $lost }
+  ResetCalls
+  $r = Act @{ act = 'practice' }
+  Check 'a site that is there stays remembered, and its settings stay out of the log' { $r.error -eq 'failed' -and @(Cmds) -notcontains 'sites:create' -and (Test-Path -LiteralPath $kept) -and $r.log -notmatch 'account_slug' }
+  Ctl @{ failDeploy = $lost; siteGone = $true }
+  $r = Act @{ act = 'deploy'; dir = $site; siteId = 's1' }
+  Check 'a really missing site is still reported as missing' { -not $r.ok -and $r.error -eq 'notfound' }
+  Ctl @{}
+  $note = Join-Path $work 'last-error'
+  Remove-Item -LiteralPath $note -Force -ErrorAction SilentlyContinue
+  $q = [Net.HttpWebRequest]::Create("http://127.0.0.1:$($script:port)/api/run"); $q.Method = 'POST'; $q.Proxy = $null; $q.Headers.Add('X-Kit-Token', $script:token)
+  $b = [Text.Encoding]::UTF8.GetBytes('{"value":"SECRET-MARK'); $q.ContentLength = $b.Length
+  $s = $q.GetRequestStream(); $s.Write($b, 0, $b.Length); $s.Close()
+  try { $q.GetResponse().Close() } catch {}
+  Start-Sleep -Milliseconds 300
+  Check 'a broken request does not copy its content into the error note' { (Test-Path -LiteralPath $note) -and (Get-Content -LiteralPath $note -Raw) -notmatch 'SECRET-MARK' }
+
   foreach ($n in @('a.pem', 'my-secret.txt')) {
     Put (Join-Path $kit "sample-site\$n")
     ResetCalls
@@ -461,6 +517,15 @@ try {
   Ctl @{}
 
   Check 'logout' { (Act @{ act = 'logout' }).ok }
+
+  # a server left running is stopped before the tool under it is replaced or removed
+  $running = MkDir2 (Join-Path $tmp 'running')
+  Put (Join-Path $running 'index.html') '<h1>x</h1>'; Put (Join-Path $running 'package.json') '{"scripts":{"dev":"x"}}'
+  [void](Req 'POST' '/api/local-start' @{ kind = 'dev'; dir = $running; confirm = 'YES' })
+  for ($i = 0; $i -lt 100 -and (Req 'GET' '/api/local').json.log -notmatch 'child (\d+)'; $i++) { Start-Sleep -Milliseconds 100 }
+  $oldChild = if ((Req 'GET' '/api/local').json.log -match 'child (\d+)') { [int]$matches[1] } else { 0 }
+  Check 'a server is running before the update' { $oldChild -and (Get-Process -Id $oldChild -ErrorAction SilentlyContinue) }
+  Check 'updating stops the running server' { [void](Act @{ act = 'install' }); -not (Req 'GET' '/api/local').json.running -and -not (Get-Process -Id $oldChild -ErrorAction SilentlyContinue) }
 
   # --- uninstall (Task 4). Guard: never run it unless everything is redirected. ---
   if ($env:APPDATA.StartsWith($tmp) -and $env:USERPROFILE.StartsWith($tmp) -and $env:LOCALAPPDATA.StartsWith($tmp) -and $env:npm_config_prefix.StartsWith($tmp)) {

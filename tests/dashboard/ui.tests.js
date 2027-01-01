@@ -27,7 +27,7 @@ function world(label) {
   const prefix = dir('prefix'), fakebin = dir('fakebin'), nodehome = dir('nodehome');
   const cli = path.join(prefix, 'node_modules', 'netlify-cli', 'bin', 'run.js');
   const npm = ['@echo off', 'if "%1"=="-v" echo 11.0.0& exit /b 0', 'if "%1"=="config" echo %npm_config_prefix%& exit /b 0',
-    'if "%1"=="uninstall" goto :UN', 'if "%1"=="run" goto :B', 'if "%2"=="-g" if exist "%KIT_FAKE_NPMFAIL%" exit /b 1', 'if "%2"=="-g" goto :G', 'md node_modules 2>nul', 'exit /b 0', ':B', '"%KIT_NODE_REAL%" "%KIT_FAKE_JS%" build', 'exit /b %errorlevel%', ':G',
+    'if "%1"=="uninstall" goto :UN', 'if "%1"=="run" goto :B', 'if "%2"=="-g" if exist "%KIT_FAKE_NPMFAIL%" exit /b 1', 'if "%2"=="-g" goto :G', 'md node_modules 2>nul', 'echo {}>node_modules\\.package-lock.json', 'exit /b 0', ':B', '"%KIT_NODE_REAL%" "%KIT_FAKE_JS%" build', 'exit /b %errorlevel%', ':G',
     'md "%npm_config_prefix%\\node_modules\\netlify-cli\\bin" 2>nul',
     'copy /y "%KIT_FAKE_JS%" "%npm_config_prefix%\\node_modules\\netlify-cli\\bin\\run.js" >nul',
     '> "%npm_config_prefix%\\netlify.cmd" echo @"%KIT_NODE_REAL%" "%npm_config_prefix%\\node_modules\\netlify-cli\\bin\\run.js" %%*',
@@ -168,7 +168,7 @@ async function main() {
   await p.click('home'); await p.until('home');
   fs.rmSync(site, { recursive: true, force: true });
   w.put(path.join(site, 'netlify.toml'), '[build]\r\ncommand = "npm run build"\r\npublish = "out"\r\n');
-  w.put(path.join(site, 'package.json'), '{}');
+  w.put(path.join(site, 'package.json'), '{"devDependencies":{"x":"1"}}');
   await p.click('deploy');
   check('a build project asks before running anything', (await p.until('runcheck')) && /npm run build/.test(await p.text()));
   check('run check screen fits 400', await p.shot('runcheck-400.png', 400));
@@ -325,6 +325,51 @@ async function main() {
   fs.rmSync(w.env.KIT_FAKE_NPMFAIL);
   await p.click('retry');
   check('retry installs the tool', (await p.until('home')) && fs.existsSync(w.cli) && p.clicks === 1);
+  await p.close();
+
+  // 8c. things that go wrong must say so
+  w = world('edges');
+  w.logIn();
+  w.installCli();
+  p = await open(w, 'home');
+  await p.until('home');
+  const slow = (path, ms) => p.js(`window.__real = window.__real || window.fetch; window.fetch = (u, o) => u === '${path}' ? new Promise((r) => setTimeout(r, ${ms})).then(() => window.__real(u, o)) : window.__real(u, o)`);
+  const plain = () => p.js('window.fetch = window.__real || window.fetch');
+  await p.js(`window.__real = window.fetch; window.fetch = (u, o) => u === '/api/run' ? Promise.resolve(new Response('{"err":"server"}', { status: 500 })) : window.__real(u, o)`);
+  await p.click('sites');
+  check('a broken reply ends as an error, not an endless wait', (await p.until('error', 10000)) && /도우미가 요청을 처리하지 못했어요/.test(await p.text()));
+  await plain();
+
+  await p.click('home'); await p.until('home');
+  await p.click('sites'); await p.until('sites');
+  await p.click('manage'); await p.until('manage');
+  await p.click('env'); await p.until('env');
+  check('team values are shown apart, without a delete button', /팀 전체에 설정된 값/.test(await p.text()) && /TEAM_WIDE/.test(await p.text()) && (await p.js('document.querySelectorAll(\'[data-id="env-remove"]\').length')) === 2);
+  const pasted = await p.js(`(()=>{const v=document.querySelector('[data-id="env-value"]'); const data=new DataTransfer(); data.setData('text','line1\\nline2'); const e=new ClipboardEvent('paste',{clipboardData:data,cancelable:true,bubbles:true}); v.dispatchEvent(e); return e.defaultPrevented;})()`);
+  check('a value with several lines is not silently flattened', pasted === true && /줄바꿈이 사라져요/.test(await p.text()));
+  await p.js('document.querySelector(\'[data-id="env-name"]\').value="MODE"; document.querySelector(\'[data-id="env-value"]\').value="v2"');
+  await p.click('env-save');
+  check('overwriting says every environment changes', (await p.until('ask')) && /모두 새 값으로/.test(await p.text()));
+  await p.click('no'); await p.until('env');
+
+  // pressing on while the home screen is still loading must keep the newer screen
+  await p.click('back'); await p.until('manage');
+  await slow('/api/local', 1500);
+  await p.click('home');
+  await sleep(300);
+  await p.click('env');
+  await sleep(3000);
+  check('a late home screen does not cover the screen chosen after it', (await p.view()) === 'env', await p.view());
+  await plain();
+
+  await p.click('home'); await p.until('home');
+  await p.click('sites'); await p.until('sites');
+  fs.writeFileSync(w.ctl, '{"nameTaken":true}');
+  await p.click('new-site'); await p.until('newsite');
+  await p.click('create');
+  check('a name changed by Netlify is told', (await p.until('created')) && /이미 쓰는 이름/.test(await p.text()));
+  check('new name notice fits 400', await p.shot('created-400.png', 400));
+  check('no script errors (edges)', p.errors.length === 0, p.errors.join(' | '));
   await p.close();
 
   // 9. no Node.js: one click installs it and everything continues

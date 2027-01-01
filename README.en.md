@@ -285,7 +285,7 @@ Press **[내 사이트 관리]** and then **[관리]** (manage) on a site. You n
 
 | Button | What it does |
 |---|---|
-| 환경변수 (Environment variables) | Shows **names only** (values never appear). Save, overwrite, delete. Overwriting and deleting ask once more. A changed value applies from the next deploy |
+| 환경변수 (Environment variables) | Shows **names only** (values never appear). Team-wide values are listed separately and cannot be changed here. Save, overwrite, delete. Overwriting and deleting ask once more. A changed value applies from the next deploy |
 | 배포 기록 (Deploy history) | State, time and address of recent deploys |
 | 함수 목록 (Functions) | Names of deployed functions |
 | 로그 보기 (Logs) | Function logs of the last hour, day or 7 days. E-mail addresses are hidden |

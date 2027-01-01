@@ -88,7 +88,7 @@ function Find-Winget {
 function Get-NodeInfo {
   $exe = Find-Node
   if (-not $exe) { return @{ found = $false; version = ''; ok = $false } }
-  if ($script:nodeInfo -and $script:nodeInfo.path -eq $exe) { return $script:nodeInfo.info }
+  if ($script:nodeInfo -and $script:nodeInfo.path -eq $exe -and $script:nodeInfo.info.ok) { return $script:nodeInfo.info }
   $v = ''
   try { $v = [string](& $exe -v | Select-Object -First 1) } catch {}
   $ok = $false
@@ -203,16 +203,19 @@ function Start-Step {
   foreach ($k in $run.Keys) { $t[$k] = $run[$k] }
 }
 
-function Read-Shared([string]$path, [int]$codepage) {
+function Read-Shared([string]$path, [int]$codepage, [int]$tail = 0) {
   if (-not $path -or -not (Test-Path -LiteralPath $path)) { return '' }
   $fs = New-Object IO.FileStream($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
-  try { return (New-Object IO.StreamReader($fs, [Text.Encoding]::GetEncoding($codepage))).ReadToEnd() } finally { $fs.Close() }
+  try {
+    if ($tail -and $fs.Length -gt $tail) { [void]$fs.Seek(-$tail, [IO.SeekOrigin]::End) }
+    return (New-Object IO.StreamReader($fs, [Text.Encoding]::GetEncoding($codepage))).ReadToEnd()
+  } finally { $fs.Close() }
 }
 
 # never let tokens or e-mail addresses reach the screen
 function Hide-Private([string]$s) {
   $s = $s -replace '\x1B\[[0-9;]*[A-Za-z]', ''
-  $s = $s -replace '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '(email)'
+  $s = $s -replace '(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '(email)'
   return ($s -replace '\bnf[a-z]_[A-Za-z0-9_-]{8,}', '(key)')
 }
 
@@ -221,6 +224,13 @@ function Get-ErrorKind([string]$text, [string]$act) {
   if ($act -eq 'parts' -or $act -eq 'build') {
     if ($text -cmatch 'JSONHTTPError: Unauthorized') { return 'relogin' }
     if ($text -match 'ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENETUNREACH') { return 'network' }
+    return 'failed'
+  }
+  # a full upload prints the project's own build output too: only netlify's own words count
+  if ($act -eq 'full') {
+    if ($text -cmatch 'JSONHTTPError: Unauthorized|Error:\s+Unauthorized') { return 'relogin' }
+    if ($text -match 'ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENETUNREACH') { return 'network' }
+    if ($text -cmatch 'Project not found|JSONHTTPError: Not Found') { return 'notfound' }
     return 'failed'
   }
   if ($text -match '(?i)\b401\b|unauthorized|authentication required|access denied') { return 'relogin' }
@@ -239,25 +249,42 @@ function Stop-Task2([bool]$ok, [string]$err) {
   if ($t.mutex) { try { $t.mutex.ReleaseMutex() } catch {}; $t.mutex.Dispose(); $t.mutex = $null }
 }
 
+# a lookup that never answers would hold the only job slot, so it is given up after a while
+function Stop-HungTask($t) {
+  if ($t.act -notmatch '^(login|login-check|logout|sites|teams|site-[a-z-]+)\z') { return }
+  $limit = if ($env:KIT_SHORT_LIMIT) { [int]$env:KIT_SHORT_LIMIT } else { 180 }
+  if (((Get-Date) - $t.started).TotalSeconds -lt $limit) { return }
+  try { & "$env:SystemRoot\System32\taskkill.exe" /PID $t.proc.Id /T /F | Out-Null } catch {}
+  [void]$t.proc.WaitForExit(3000)
+  foreach ($c in $t.copies) { try { [void]$c.Wait(1000) } catch {} }
+  $t.outStream.Dispose(); $t.errStream.Dispose()
+  Remove-Item -LiteralPath $t.outFile, $t.errFile -Force -ErrorAction SilentlyContinue
+  $t.proc = $null
+  Stop-Task2 $false 'timeout'
+}
+
 function Step-Task {
   $t = $script:task
-  if (-not $t -or -not $t.running -or -not $t.proc -or -not $t.proc.HasExited) { return }
+  if (-not $t -or -not $t.running -or -not $t.proc) { return }
+  if (-not $t.proc.HasExited) { Stop-HungTask $t; return }
   # grandchildren can keep the pipes open, so do not wait forever
   foreach ($c in $t.copies) { try { [void]$c.Wait(3000) } catch {} }
   $t.outStream.Dispose(); $t.errStream.Dispose()
   $code = $t.proc.ExitCode
   $out = Read-Shared $t.outFile $t.step.enc
   $all = $out + "`n" + (Read-Shared $t.errFile $t.step.enc)
-  if ($t.showLog) { $t.log += (Hide-Private $all) }
+  if ($t.showLog) { $t.log += (Hide-Private $all); if ($t.log.Length -gt 100000) { $t.log = $t.log.Substring($t.log.Length - 100000) } }
   $t.proc = $null
   # raw output can hold the account e-mail: keep it no longer than needed
   Remove-Item -LiteralPath $t.outFile, $t.errFile -Force -ErrorAction SilentlyContinue
   try {
     $err = $null
-    if ($code -ne 0) {
-      $err = if ($t.exitMap -and $t.exitMap.ContainsKey($code)) { $t.exitMap[$code] } else { Get-ErrorKind $all $t.act }
+    if ($code -ne 0 -and -not $t.step.optional) {
+      $kind = if ($t.full) { 'full' } else { $t.act }
+      $err = if ($t.exitMap -and $t.exitMap.ContainsKey($code)) { $t.exitMap[$code] } else { Get-ErrorKind $all $kind }
+      if ($err -eq 'notfound' -and $t.step.site) { Add-SiteCheck $t; Start-Step; return }
       if ($t.retry -and $err -eq 'notfound') { $again = $t.retry; $t.retry = $null; & $again $t; Start-Step; return }
-    } elseif ($t.step.take) {
+    } elseif ($code -eq 0 -and $t.step.take) {
       $err = & $t.step.take $t $out
     }
     if ($err) { Stop-Task2 $false $err }
@@ -275,7 +302,7 @@ function Start-Task2([string]$act, [object[]]$steps, [hashtable]$extra) {
   if (-not $got) { $m.Dispose(); return $false }
   $q = New-Object System.Collections.Queue
   foreach ($s in $steps) { $q.Enqueue($s) }
-  $script:task = @{ id = ($script:taskSeq + 1); act = $act; steps = $q; running = $true; ok = $false; error = $null; log = ''; result = $null; mutex = $m; showLog = $false; proc = $null; exitMap = $null; retry = $null }
+  $script:task = @{ id = ($script:taskSeq + 1); act = $act; steps = $q; running = $true; ok = $false; error = $null; log = ''; result = $null; mutex = $m; showLog = $false; proc = $null; exitMap = $null; retry = $null; started = (Get-Date) }
   if ($extra) { foreach ($k in $extra.Keys) { $script:task[$k] = $extra[$k] } }
   try { Start-Step } catch { Stop-Task2 $false 'start' }
   return $true
@@ -285,7 +312,7 @@ function Get-TaskState {
   $t = $script:task
   if (-not $t) { return @{ id = 0; act = ''; running = $false; ok = $false; log = ''; result = $null; error = $null } }
   $log = $t.log
-  if ($t.running -and $t.showLog) { $log += (Hide-Private (Read-Shared $t.outFile $t.step.enc)) + (Hide-Private (Read-Shared $t.errFile $t.step.enc)) }
+  if ($t.running -and $t.showLog) { $log += (Hide-Private (Read-Shared $t.outFile $t.step.enc 100000)) + (Hide-Private (Read-Shared $t.errFile $t.step.enc 100000)) }
   if ($log.Length -gt 20000) { $log = $log.Substring($log.Length - 20000) }
   return @{ id = $t.id; act = $t.act; running = $t.running; ok = $t.ok; log = $log; result = $t.result; error = $t.error }
 }
@@ -354,7 +381,7 @@ function New-PracticeTeamStep([string]$cwd) {
 # Returns @{code; body} when refused, or $null when the action started.
 function Invoke-Act($b) {
   $act = [string]$b.act
-  if ($act -notmatch '^(node-install|install|uninstall|login|login-check|logout|sites|teams|parts|build|deploy|practice|local-parts|site-env|site-env-set|site-env-unset|site-deploys|site-functions|site-logs|site-create)$') { return Refuse 'act' }
+  if ($act -notmatch '^(node-install|install|uninstall|login|login-check|logout|sites|teams|parts|build|deploy|practice|local-parts|site-env|site-env-set|site-env-unset|site-deploys|site-functions|site-logs|site-create)\z') { return Refuse 'act' }
   if ($script:task -and $script:task.running) { return Refuse 'busy' 409 }
   Update-Path
   $script:nodeInfo = $null
@@ -375,6 +402,8 @@ function Invoke-Act($b) {
     $steps = @(@{ file = $env:ComSpec; args = ('/d /s /c ""' + $wg + '" ' + $ids + '"'); cwd = $kit; enc = 65001; take = $take })
     $extra = @{ showLog = $true }
   } elseif ($act -eq 'install') {
+    # a server still running would keep files of the tool open, and would stay behind unnoticed
+    Stop-Local
     $take = {
       param($t, $out)
       $js = Find-Cli
@@ -386,6 +415,7 @@ function Invoke-Act($b) {
     $extra = @{ showLog = $true; exitMap = @{ 2 = 'nonode'; 3 = 'failed' } }
   } elseif ($act -eq 'uninstall') {
     if ([string]$b.confirm -cne 'YES') { return Refuse 'confirm' }
+    Stop-Local
     $take = {
       param($t, $out)
       Remove-Item -LiteralPath $dataDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -411,7 +441,7 @@ function Invoke-Act($b) {
           }))
     } elseif ($act -eq 'login-check') {
       $ticket = [string]$b.ticket
-      if ($ticket -notmatch '^[A-Za-z0-9_-]{1,200}$') { return Refuse 'ticket' }
+      if ($ticket -notmatch '^[A-Za-z0-9_-]{1,200}\z') { return Refuse 'ticket' }
       $steps = @((New-NodeStep @('login', '--check', $ticket, '--json') $kit {
             param($t, $out)
             $j = Get-LastJson $out
@@ -447,7 +477,7 @@ function Invoke-Act($b) {
       $pf = Join-Path $dataDir 'practice.json'
       if (Test-Path -LiteralPath $pf) { try { $saved = [string](ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($pf))).siteId } catch {} }
       if ($saved -match '^[A-Za-z0-9-]+$') {
-        $steps = @((New-NodeStep (Get-DeployArgs $saved $script:staged $false) $stageDir $takeDeploy))
+        $steps = @((New-DeployStep $extra $saved))
         # the remembered practice site was deleted on the web: forget it and make a new one, once
         $extra.retry = {
           param($t)
@@ -587,7 +617,8 @@ function Send-Json($ctx, $o, [int]$code = 200) { Send-Reply $ctx (ConvertTo-Json
 
 function Read-Body($req) {
   $t = (New-Object IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
-  if ($t) { return (ConvertFrom-Json -InputObject $t) }
+  # the parser's own message quotes the request, values and all: it must not reach the error note
+  if ($t) { try { return (ConvertFrom-Json -InputObject $t) } catch { throw 'bad request body' } }
   return $null
 }
 
@@ -596,7 +627,7 @@ function Open-Kind($b) {
   if ($kind -eq 'url') {
     $u = [string]$b.url
     # https anywhere, plain http only for a server on this PC
-    if ($u -notmatch '^(https://|http://localhost:\d{2,5}(/|$))[A-Za-z0-9._~:/?#@!$&+,;=%-]*$') { return $false }
+    if ($u -notmatch '^(https://|http://localhost:\d{2,5}(/|$))[A-Za-z0-9._~:/?#@!$&+,;=%-]*\z') { return $false }
     Open-Outside $u ''
   } elseif ($kind -eq 'help') {
     $doc = Join-Path $kit '사용설명서.pdf'

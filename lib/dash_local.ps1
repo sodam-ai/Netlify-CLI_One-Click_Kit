@@ -3,8 +3,10 @@
 $script:local = $null
 
 function Get-LocalFolder([string]$path) {
-  if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Container)) { return @{ ok = $false; message = '폴더를 골라 주세요.' } }
-  $full = Get-FullDir $path
+  # a path with characters Windows does not allow throws instead of just not existing
+  $full = ''
+  try { if ($path -and (Test-Path -LiteralPath $path -PathType Container)) { $full = Get-FullDir $path } } catch {}
+  if (-not $full) { return @{ ok = $false; message = '폴더를 골라 주세요.' } }
   $no = Get-ForbiddenFolder $full $kit
   if ($no) { return @{ ok = $false; message = ($no.message -replace '올릴 수 없어요', '실행할 수 없어요') } }
   $has = { param($n) Test-Path -LiteralPath (Join-Path $full $n) }
@@ -54,7 +56,7 @@ function Get-LocalArgs([string]$kind, $f, [bool]$online) {
 function Test-LocalRunning { return [bool]($script:local -and $script:local.proc -and -not $script:local.proc.HasExited) }
 
 function Test-LocalRequest($b) {
-  if ([string]$b.kind -notmatch '^(dev|build|functions)$') { return @{ no = (Refuse 'act') } }
+  if ([string]$b.kind -notmatch '^(dev|build|functions)\z') { return @{ no = (Refuse 'act') } }
   if (Test-LocalRunning) { return @{ no = (Refuse 'busy' 409) } }
   Update-Path
   if (-not (Find-Node)) { return @{ no = (Refuse 'nonode') } }
@@ -85,6 +87,7 @@ function Start-Local($b) {
   $run.kind = [string]$b.kind
   $run.dir = $f.dir
   $run.last = $null
+  $run.url = ''
   $script:local = $run
   return $null
 }
@@ -115,7 +118,9 @@ function Get-LocalState {
   $running = Test-LocalRunning
   $log = Get-LocalLog $l
   $code = if ($running) { $null } else { $l.proc.ExitCode }
-  $url = if ($running) { Get-LocalUrl $l.kind $log } else { '' }
+  # remembered once seen: later output pushes the line with the address out of the tail
+  if ($running -and -not $l.url) { $l.url = Get-LocalUrl $l.kind $log }
+  $url = if ($running) { [string]$l.url } else { '' }
   return @{ running = $running; kind = $l.kind; dir = $l.dir; url = $url; log = $log; code = $code; stopped = $false }
 }
 

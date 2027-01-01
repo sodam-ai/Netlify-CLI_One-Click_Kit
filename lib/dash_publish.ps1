@@ -12,7 +12,7 @@ function Get-FolderScan($v, [string]$dir, $files = $null) {
   $code = if ($v.functionsDir) { $v.functionsDir } elseif ($v.mode -eq 'full') { Join-Path $dir 'netlify' } else { '' }
   if ($code -and (Test-Path -LiteralPath $code) -and -not (Test-Under (Get-FullDir $code) (Get-FullDir $from))) {
     $more = Get-UploadScan $code -Project $dir
-    foreach ($k in @('keys', 'suspicious', 'links')) { $scan[$k] = @($scan[$k]) + @($more[$k]) }
+    foreach ($k in @('keys', 'suspicious', 'links', 'unread')) { $scan[$k] = @($scan[$k]) + @($more[$k]) }
   }
   return $scan
 }
@@ -20,6 +20,7 @@ function Get-FolderScan($v, [string]$dir, $files = $null) {
 # $null, or why these files must not go up. $ack = the names shown on screen before the click
 function Test-ScanRefusal($scan, $ack, [string]$message) {
   if (@($scan.links).Count -gt 0) { return Refuse 'link' 400 @($scan.links) $message }
+  if (@($scan.unread).Count -gt 0) { return Refuse 'unread' 400 @($scan.unread) $message }
   if ($scan.count -eq 0) { return Refuse 'empty' 400 $null $message }
   if ($scan.capped) { return Refuse 'toomany' 400 $null $message }
   if (@($scan.keys).Count -gt 0) { return Refuse 'keys' 400 @($scan.keys) $message }
@@ -63,7 +64,9 @@ function New-DeployStep($t, [string]$siteId) {
   if (-not $t.full) {
     $a = Get-DeployArgs $siteId $t.dir $t.prod
     if ($t.functions) { $a += @('--functions', $t.functions) }
-    return New-NodeStep $a $t.cwd $takeDeploy
+    $step = New-NodeStep $a $t.cwd $takeDeploy
+    $step.site = $siteId
+    return $step
   }
   $a = @('deploy', '--site', $siteId, '--json')
   # server code inside the publish folder: the pages are a copy without it
@@ -79,7 +82,18 @@ function New-DeployStep($t, [string]$siteId) {
   $place = Get-NetlifyPlace $t.folder
   $step = New-NodeStep ($a + $place.args) $place.cwd $takeDeploy
   $step.env = New-RunEnv $t.folder
+  $step.site = $siteId
   return $step
+}
+
+# netlify-cli says "not found" for any failed lookup: ask again before believing the site is gone
+function Add-SiteCheck($t) {
+  $data = ConvertTo-Json -Compress -InputObject @{ site_id = $t.step.site }
+  $step = New-SiteCommand $t.step.site @('api', 'getSite', '--data', $data) { param($t, $out) return 'failed' }
+  # the answer holds the site's settings, which stay out of the window
+  $t.showLog = $false
+  $t.steps.Clear()
+  $t.steps.Enqueue($step)
 }
 
 # build messages can come before the answer: take the last block that is a deploy
@@ -96,12 +110,12 @@ function Get-DeployJson([string]$text) {
 function Test-DeployTarget($b) {
   $siteId = [string]$b.siteId
   if ($siteId) {
-    if ($siteId -notmatch '^[A-Za-z0-9-]+$') { return Refuse 'target' }
+    if ($siteId -notmatch '^[A-Za-z0-9-]+\z') { return Refuse 'target' }
     return $null
   }
   if (-not [string]$b.newName) { return Refuse 'target' }
-  if ([string]$b.newName -cnotmatch '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$') { return Refuse 'name' }
-  if ([string]$b.team -notmatch '^[A-Za-z0-9_-]+$') { return Refuse 'team' }
+  if ([string]$b.newName -cnotmatch '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\z') { return Refuse 'name' }
+  if ([string]$b.team -notmatch '^[A-Za-z0-9_-]+\z') { return Refuse 'team' }
   return $null
 }
 

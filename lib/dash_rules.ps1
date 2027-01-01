@@ -98,6 +98,7 @@ function Get-UploadScan([string]$Dir, [int]$Max = 20000, [string]$Project = '', 
   $keys = New-Object System.Collections.ArrayList
   $odd = New-Object System.Collections.ArrayList
   $links = New-Object System.Collections.ArrayList
+  $unread = New-Object System.Collections.ArrayList
   # the publish folder itself may be reached through a link inside the chosen folder
   $p = $root
   while ($p -and $p -ine $top -and (Test-Under $p $top)) {
@@ -110,7 +111,9 @@ function Get-UploadScan([string]$Dir, [int]$Max = 20000, [string]$Project = '', 
     $d = $stack.Pop()
     $dirs++
     if ($dirs -gt $Max) { $capped = $true; break }
-    try { $items = (New-Object IO.DirectoryInfo($d)).GetFileSystemInfos() } catch { continue }
+    # what cannot be listed would be missing from the site: it is reported, never skipped in silence
+    try { $items = (New-Object IO.DirectoryInfo($d)).GetFileSystemInfos() }
+    catch { [void]$unread.Add($(if ($d -ieq $root) { '.' } else { $d.Substring($root.Length).TrimStart('\') })); continue }
     foreach ($i in $items) {
       $n = $i.Name
       if (($skipModules -and $n -ieq 'node_modules') -or ($n.StartsWith('.') -and $n -ine '.well-known') -or $n.StartsWith('__MACOSX')) { continue }
@@ -126,7 +129,7 @@ function Get-UploadScan([string]$Dir, [int]$Max = 20000, [string]$Project = '', 
       elseif ($n -match 'password|secret|credential|service.?account' -or $n -match '\.(env|sql|sqlite3?|db|bak|kdbx|csv)$') { [void]$odd.Add($rel) }
     }
   }
-  return @{ count = $count; bytes = $bytes; capped = $capped; sample = @($sample.ToArray()); keys = @($keys.ToArray()); suspicious = @($odd.ToArray()); links = @($links.ToArray()) }
+  return @{ count = $count; bytes = $bytes; capped = $capped; sample = @($sample.ToArray()); keys = @($keys.ToArray()); suspicious = @($odd.ToArray()); links = @($links.ToArray()); unread = @($unread.ToArray()) }
 }
 
 # The only folder netlify-cli ever sees: a copy of exactly the checked files, inside a project
@@ -223,13 +226,25 @@ function Get-ForbiddenFolder([string]$full, [string]$KitRoot) {
   return $null
 }
 
+# an installer leaves its mark only when it finished: a half-done node_modules is installed again
+function Test-PartsDone([string]$dir) {
+  $modules = Join-Path $dir 'node_modules'
+  if (-not (Test-Path -LiteralPath $modules)) { return $false }
+  # bun writes no such mark
+  if ((Test-Path -LiteralPath (Join-Path $dir 'bun.lock')) -or (Test-Path -LiteralPath (Join-Path $dir 'bun.lockb'))) { return $true }
+  foreach ($mark in @('.package-lock.json', '.yarn-integrity', '.modules.yaml', '.yarn-state.yml')) {
+    if (Test-Path -LiteralPath (Join-Path $modules $mark)) { return $true }
+  }
+  return $false
+}
+
 # packages listed but not yet installed; an empty list never makes node_modules
 function Test-HasPackages([string]$dir) {
-  if (Test-Path -LiteralPath (Join-Path $dir 'node_modules')) { return $false }
+  if (Test-PartsDone $dir) { return $false }
   $pkg = Join-Path $dir 'package.json'
   if (-not (Test-Path -LiteralPath $pkg)) { return $false }
   try { $j = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($pkg)) } catch { return $false }
-  return [bool]($j.dependencies -or $j.devDependencies)
+  return [bool]($j.dependencies -or $j.devDependencies -or $j.optionalDependencies -or $j.workspaces)
 }
 
 # with no build command and no plugin there is nothing to build, and netlify must not go guessing one
@@ -271,7 +286,8 @@ function Get-HiddenPaths([string]$full, [string]$pub, $code) {
 function New-FullVerdict([string]$full, $toml, [bool]$hasPkg) {
   $rel = ([string]$toml.publish) -replace '^(\.?[\\/])+', ''
   $pub = $full
-  if ($rel -and $rel -ne '.') { $pub = Get-FullDir (Join-Path $full $rel) }
+  # a drive letter cannot be joined to the folder, and points outside it anyway
+  if ($rel -match ':') { $pub = $rel } elseif ($rel -and $rel -ne '.') { $pub = Get-FullDir (Join-Path $full $rel) }
   if (-not (Test-Under $pub $full)) { return New-Verdict $false 'outside' '설정의 완성본 폴더(publish)가 이 폴더 밖을 가리켜 올릴 수 없어요.' }
   if (-not $toml.command -and $pub -ieq $full -and (Test-UnbuiltSource $full)) {
     return New-Verdict $false 'prebuild' '아직 빌드(완성본 만들기)를 하지 않은 프로젝트예요. 그대로 올리면 빈 화면이 나와요. 빌드한 뒤 생긴 폴더(dist 등)를 골라 주세요.'
@@ -334,7 +350,7 @@ function Get-CopyVerdict([string]$full, $toml, [bool]$hasPkg, $subs) {
     if (-not $toml.simple -or $toml.netlifyOnly) { return New-FullVerdict $full $toml $hasPkg }
     $pub = $full
     $rel = $toml.publish -replace '^(\.?[\\/])+', ''
-    if ($rel -and $rel -ne '.') { $pub = Get-FullDir (Join-Path $full $rel) }
+    if ($rel -match ':') { $pub = $rel } elseif ($rel -and $rel -ne '.') { $pub = Get-FullDir (Join-Path $full $rel) }
     if (-not (Test-Under $pub $full)) { return New-Verdict $false 'outside' '설정의 완성본 폴더(publish)가 이 폴더 밖을 가리켜 올릴 수 없어요.' }
     if ($pub -ieq $full -and (Test-UnbuiltSource $full)) {
       $v = if ($toml.command) { New-Verdict $false 'nopublish' '설정에 완성본 폴더(publish)가 없어 원본이 그대로 올라갈 수 있어요. 빌드한 뒤 생긴 폴더(dist 등)를 골라 주세요.' }
@@ -348,7 +364,7 @@ function Get-CopyVerdict([string]$full, $toml, [bool]$hasPkg, $subs) {
     if ($toml.command) {
       $v.needsBuild = $true
       $v.buildCommand = $toml.command
-      $v.needsParts = $hasPkg -and -not (Test-Path -LiteralPath (Join-Path $full 'node_modules'))
+      $v.needsParts = Test-HasPackages $full
     } elseif (-not (Test-Path -LiteralPath (Join-Path $pub 'index.html') -PathType Leaf)) {
       return New-Verdict $false 'noweb' '올릴 폴더에 index.html 이 없어요.'
     }

@@ -51,9 +51,9 @@ try {
   Check 'unsure build project warns but is allowed' { $v = V (At 'maybe'); $v.ok -and $v.code -eq 'maybebuild' }
 
   Put 'toml\netlify.toml' "[build]`r`n  command = `"npm run build`"`r`n  publish = `"out`"`r`n"
-  Put 'toml\package.json' '{}'
+  Put 'toml\package.json' '{"devDependencies":{"x":"1"}}'
   Check 'toml build project' { $v = V (At 'toml'); $v.ok -and $v.needsBuild -and $v.needsParts -and $v.publishDir -eq (Join-Path $tmp 'toml\out') }
-  Put 'toml\node_modules\m\i.js'
+  Put 'toml\node_modules\m\i.js'; Put 'toml\node_modules\.package-lock.json' '{}'
   Check 'parts present' { -not (V (At 'toml')).needsParts }
   Put 'tomlslash\netlify.toml' "[build]`r`npublish = '/web/'`r`n"
   Put 'tomlslash\web\index.html'
@@ -65,6 +65,8 @@ try {
   Check 'toml per-context publish is uploaded by netlify itself' { (V (At 'ctx')).mode -eq 'full' }
   Put 'out\netlify.toml' "[build]`r`npublish = `"../site`"`r`n"
   Check 'publish outside the folder is refused' { (V (At 'out')).code -eq 'outside' }
+  Put 'outdrive\netlify.toml' "[build]`r`npublish = `"C:\\Windows`"`r`n"; Put 'outdrive\index.html'
+  Check 'publish on another drive is refused with the same reason' { (V (At 'outdrive')).code -eq 'outside' }
   Put 'tvite\netlify.toml' "[[redirects]]`r`nfrom = `"/*`"`r`nto = `"/index.html`"`r`n"
   Put 'tvite\package.json' '{"scripts":{"build":"vite build"}}'
   Put 'tvite\index.html' '<script type="module" src="/src/main.tsx"></script>'
@@ -232,6 +234,63 @@ try {
   try {
     Check 'a locked file is refused with a reason' { $v = V (At 'locked'); -not $v.ok -and $v.code -eq 'unreadable' -and $v.message }
   } finally { $hold.Close() }
+
+  # npm makes no node_modules for an empty list, so asking for an install would never end
+  Put 'emptylist\netlify.toml' "[build]`r`n  command = `"npm run build`"`r`n  publish = `"out`"`r`n"; Put 'emptylist\package.json' '{}'
+  Check 'a build project with nothing to install goes straight to the build' { $v = V (At 'emptylist'); $v.needsBuild -and -not $v.needsParts }
+
+  # --- a folder that cannot be listed must not be left out without a word ---
+  Put 'deny\index.html'; Put 'deny\assets\a.png'
+  $closed = Join-Path $tmp 'deny\assets'
+  & icacls.exe $closed /deny ($env:USERNAME + ':(RD)') | Out-Null
+  try {
+    Check 'a folder that cannot be listed is reported' { @((Get-UploadScan (At 'deny')).unread) -contains 'assets' }
+  } finally { & icacls.exe $closed /remove:d $env:USERNAME | Out-Null }
+
+  # --- parts count as installed only when the installer finished ---
+  Put 'half\package.json' '{"dependencies":{"x":"1"}}'; [void](At 'half\node_modules')
+  Check 'a half-done install is offered again' { Test-HasPackages (At 'half') }
+  foreach ($mark in @('.package-lock.json', '.yarn-integrity', '.modules.yaml', '.yarn-state.yml')) {
+    Put "done$mark\package.json" '{"dependencies":{"x":"1"}}'; Put "done$mark\node_modules\$mark"
+    Check "a finished install is left alone ($mark)" { -not (Test-HasPackages (At "done$mark")) }
+  }
+  Put 'bun\package.json' '{"dependencies":{"x":"1"}}'; Put 'bun\bun.lock'; [void](At 'bun\node_modules')
+  Check 'a bun project is left alone' { -not (Test-HasPackages (At 'bun')) }
+
+  # --- the helper's own small functions, taken out of the files that start a server ---
+  $wanted = @{ 'lib\dash_server.ps1' = @('Hide-Private', 'Get-ErrorKind', 'Get-NodeInfo'); 'lib\dash_local.ps1' = @('Get-ReadyPage', 'Get-LocalUrl', 'Get-LocalState', 'Get-LocalLog', 'Read-Tail', 'Test-LocalRunning') }
+  foreach ($file in $wanted.Keys) {
+    $tree = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root $file), [ref]$null, [ref]$null)
+    foreach ($n in $wanted[$file]) {
+      $fn = $tree.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $n }.GetNewClosure(), $true)
+      . ([scriptblock]::Create($fn.Extent.Text))
+    }
+  }
+
+  Check 'addresses and keys are hidden' { (Hide-Private 'mail a.b+c@ex-am.co.kr key nfp_abcdefgh1234 end') -eq 'mail (email) key (key) end' }
+  $long = 'QUJDREVGR0hJSktMTU5PUFFS' * 1700
+  Check 'a long line without spaces does not freeze the helper' { $sw = [Diagnostics.Stopwatch]::StartNew(); [void](Hide-Private $long); $sw.ElapsedMilliseconds -lt 3000 }
+
+  Check 'a full upload: a build saying "not found" is not a missing site' { (Get-ErrorKind 'Module not found: Error: Cannot resolve ./x (401 modules), access denied' 'full') -eq 'failed' }
+  Check 'a full upload: a missing site is still recognised' { (Get-ErrorKind ' > Error: Project not found. Please rerun' 'full') -eq 'notfound' }
+  Check 'a full upload: an expired sign-in is still recognised' { (Get-ErrorKind 'JSONHTTPError: Unauthorized' 'full') -eq 'relogin' -and (Get-ErrorKind ' > Error: Unauthorized: could not retrieve project' 'full') -eq 'relogin' }
+
+  $fakeNode = Join-Path $tmp 'fakenode.cmd'
+  function Find-Node { return $fakeNode }
+  [IO.File]::WriteAllText($fakeNode, "@echo v18.0.0`r`n")
+  Check 'an old Node.js is reported' { -not (Get-NodeInfo).ok }
+  [IO.File]::WriteAllText($fakeNode, "@echo v24.0.0`r`n")
+  Check 'an upgraded Node.js is noticed without reopening' { (Get-NodeInfo).ok }
+
+  Put 'out\index.html'; Put 'inner\app\netlify.toml' "[build]`npublish = `"../../out`""
+  Check 'a page outside the project folder is never served' { (Get-ReadyPage (At 'inner\app')) -eq '' }
+
+  $log = Join-Path $tmp 'run.log'
+  [IO.File]::WriteAllText($log, "Local dev server ready: http://localhost:8888`r`n")
+  $script:local = @{ proc = @{ HasExited = $false }; kind = 'dev'; dir = $tmp; outFile = $log; errFile = (Join-Path $tmp 'none.log'); last = $null }
+  Check 'the running address is found' { (Get-LocalState).url -eq 'http://localhost:8888' }
+  [IO.File]::AppendAllText($log, ("request line`r`n" * 4000))
+  Check 'the running address stays after much output' { (Get-LocalState).url -eq 'http://localhost:8888' }
 
   # --- the black window's upload uses the same rules ---
   $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'lib\start.ps1'), [ref]$null, [ref]$null)

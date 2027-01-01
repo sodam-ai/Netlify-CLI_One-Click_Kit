@@ -105,9 +105,15 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
   function api(path, body) {
     var options = { headers: { 'X-Kit-Token': token } };
     if (body !== undefined) { options.method = 'POST'; options.body = JSON.stringify(body); }
-    return fetch(path, options).then(function (r) { return r.json(); }, function () { throw { code: 'gone' }; });
+    // a request that broke or was turned away must end as an error, never as an empty screen
+    return fetch(path, options).then(function (r) {
+      return r.json().then(function (data) {
+        if (data && (data.err === 'server' || data.err === 'auth')) throw { code: data.err };
+        return data;
+      }, function () { throw { code: 'server' }; });
+    }, function () { throw { code: 'gone' }; });
   }
-  function openUrl(url) { return api('/api/open', { kind: 'url', url: url }); }
+  function openUrl(url) { return api('/api/open', { kind: 'url', url: url }).catch(failed); }
 
   // start one action on the server and wait for it
   async function job(body, onLog) {
@@ -169,13 +175,19 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
     keys: '비밀 열쇠 파일이 있어 올릴 수 없어요.',
     suspicious: '비밀이 담겼을 수 있는 이름의 파일이 새로 생겼어요. [다시 시도]를 눌러 목록을 확인해 주세요.',
     busy: '다른 작업이 아직 진행 중이에요. 잠시 뒤 다시 시도해 주세요.',
+    unread: '열 수 없는 폴더가 있어 올리지 않았어요. 그대로 올리면 그 안의 파일이 빠져요. 폴더 권한을 확인하거나, 그 폴더를 밖으로 옮긴 뒤 다시 골라 주세요.',
+    timeout: 'Netlify 가 너무 오래 답이 없어 그만뒀어요. 인터넷을 확인하고 다시 시도해 주세요.',
+    server: '도우미가 요청을 처리하지 못했어요. 다시 해 보고, 계속되면 창을 닫고 bat 파일을 다시 실행해 주세요.',
+    auth: '이 창의 연결이 끊겼어요. 창을 닫고 bat 파일을 다시 실행해 주세요.',
     gone: '도우미가 꺼졌어요. 이 창을 닫고 bat 파일을 다시 실행해 주세요.'
   };
 
   function failed(error, again) {
     if (error && error.code === 'left') return;
     var code = (error && error.code) || 'failed';
-    var text = (error && error.message) || MESSAGES[code] || '문제가 생겼어요. 처음 화면에서 다시 해 주세요.';
+    var text = (error && error.code && error.message) || MESSAGES[code] || '문제가 생겼어요. 처음 화면에서 다시 해 주세요.';
+    // "see the details" only when there are details to see
+    if (code === 'failed' && !(error && error.log)) text = '작업이 끝까지 되지 않았어요. 인터넷과 로그인 상태를 확인한 뒤 다시 시도해 주세요.';
     var log = error && error.log ? h('details', null, h('summary', null, '자세히 보기'), h('pre', null, error.log)) : null;
     var retry = null;
     if (code === 'relogin' || code === 'denied') retry = button('retry', '다시 로그인', function () { login(again); }, 'pri big');
@@ -232,7 +244,7 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
       while (mine === flow) {
         await sleep(4000);
         var now = await api('/api/info').catch(function () { return null; });
-        if (mine === flow && now && now.node.ok) { run(advance); return; }
+        if (mine === flow && now && now.node && now.node.ok) { run(advance); return; }
       }
     })();
   }
@@ -272,10 +284,13 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
 
   // ---------- home ----------
   async function home() {
-    flow++;
-    info = await api('/api/info');
+    var mine = ++flow;
+    var fresh = await api('/api/info');
+    if (mine !== flow) return;
+    info = fresh;
     if (!info.node.ok) return nodeScreen();
     var local = await api('/api/local');
+    if (mine !== flow) return;
     var name = sessionName || info.login.name;
     var chips = h('div', { class: 'chips' },
       h('span', { class: 'chip ok' }, 'Node.js 준비됨'),
@@ -300,8 +315,8 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
     tiles.push(
       button('update', '설치 · 업데이트', function () { run(async function () { await install(); await home(); }); }),
       button('diag', '문제 진단', function () { run(diagnose); }),
-      button('help', '사용설명서', function () { api('/api/open', { kind: 'help' }); }),
-      button('advanced', '고급 메뉴 (검은 창)', function () { api('/api/open', { kind: 'advanced' }); }),
+      button('help', '사용설명서', function () { api('/api/open', { kind: 'help' }).catch(failed); }),
+      button('advanced', '고급 메뉴 (검은 창)', function () { api('/api/open', { kind: 'advanced' }).catch(failed); }),
       button('remove', '지우기', function () { run(removeScreen); })
     );
     if (loggedIn()) {
@@ -365,6 +380,7 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
     if (!scan) throw { code: 'empty' };
     if (scan.links.length) return blocked(found.dir, '다른 곳을 가리키는 바로가기 폴더(파일)가 들어 있어 올릴 수 없어요. 내 PC의 다른 파일이 함께 올라갈 수 있어요. 폴더 밖으로 옮긴 뒤 다시 골라 주세요.', [], scan.links);
     if (scan.keys.length) return blocked(found.dir, '비밀 열쇠 파일이 들어 있어 올릴 수 없어요. 이 파일을 폴더 밖으로 옮긴 뒤 다시 골라 주세요.', [], scan.keys);
+    if (scan.unread.length) return blocked(found.dir, MESSAGES.unread, [], scan.unread);
     if (scan.capped) throw { code: 'toomany' };
     if (!scan.count) throw { code: 'empty' };
     working('올릴 곳을 확인하는 중입니다', '내 사이트 목록을 불러오고 있어요.');
@@ -466,7 +482,7 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
 
   async function deploy(body, dir, prod) {
     var log = working(prod ? '진짜로 공개하는 중입니다' : '올리는 중입니다', '파일이 많으면 조금 걸려요.');
-    result(await job(body, log), dir, false, body.ackSecrets, body.trust);
+    result(await job(body, log), dir, false, body.ackSecrets, body.trust, body.newName);
   }
 
   async function practice() {
@@ -474,13 +490,15 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
     result(await job({ act: 'practice' }), null, true);
   }
 
-  function result(r, dir, isPractice, seen, trust) {
+  function result(r, dir, isPractice, seen, trust, wanted) {
     var copy = button('copy', '주소 복사', function () {
-      navigator.clipboard.writeText(r.url).then(function () { copy.textContent = '복사했어요'; });
+      navigator.clipboard.writeText(r.url).then(function () { copy.textContent = '복사했어요'; },
+        function () { copy.textContent = '복사하지 못했어요. 위 주소를 직접 골라 복사해 주세요'; });
     });
     show('result', [
       h('h1', null, r.prod ? '공개했어요' : (isPractice ? '연습 성공' : '미리보기가 올라갔어요')),
       h('div', { class: 'note ok' }, h('p', { class: 'url' }, r.url)),
+      renamed(wanted, r.siteName),
       h('div', { class: 'row' }, button('open', '열어 보기', function () { openUrl(r.url); }, 'pri'), copy),
       h('p', { class: 'small' }, r.prod ? '이제 누구나 이 주소로 볼 수 있어요.' : '주소를 아는 사람은 볼 수 있을 수 있어요(계정 설정에 따라 다름).'),
       isPractice ? h('p', { class: 'small' }, '연습용 사이트 하나가 내 Netlify 계정에 만들어져 있어요. 다음 연습에도 이 사이트를 다시 씁니다.') : null,
