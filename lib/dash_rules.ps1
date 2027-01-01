@@ -30,7 +30,7 @@ function Find-ConfigReader {
 # What netlify.toml says about building. It decides what may run on this PC, so netlify's own
 # reader is used; a file that cannot be read this way is "not simple" and goes to the advanced menu.
 function Get-TomlBuild([string]$Dir) {
-  $r = @{ has = $false; simple = $true; netlifyOnly = $false; publish = ''; command = ''; rules = ''; base = ''; codeDirs = @(); otherPublish = @(); devPublish = @() }
+  $r = @{ has = $false; simple = $true; netlifyOnly = $false; publish = ''; command = ''; rules = ''; base = ''; codeDirs = @(); otherPublish = @(); devPublish = @(); bases = @(); unread = $false }
   $f = Join-Path $Dir 'netlify.toml'
   if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return $r }
   $r.has = $true
@@ -38,19 +38,43 @@ function Get-TomlBuild([string]$Dir) {
   try {
     $reader = Find-ConfigReader
     if (-not $reader) { throw 'netlify-cli is not installed' }
+    $r.unread = $true  # from here on, a failure means the file itself was not read
     $ErrorActionPreference = 'Continue'  # a warning on stderr is not a failure
     $json = & $reader.node (Join-Path $PSScriptRoot 'read_toml.mjs') $reader.parser $f 2>$null
     if ($LASTEXITCODE -ne 0) { throw 'netlify cannot read this file' }
     $read = ConvertFrom-Json -InputObject (@($json) -join '')
     foreach ($k in @('simple', 'netlifyOnly', 'publish', 'command', 'rules', 'base')) { $r[$k] = $read.$k }
-    foreach ($k in @('codeDirs', 'otherPublish', 'devPublish')) { $r[$k] = @($read.$k) }
+    foreach ($k in @('codeDirs', 'otherPublish', 'devPublish', 'bases')) { $r[$k] = @($read.$k) }
+    $r.unread = $false
   } catch { $r.simple = $false }
   return $r
 }
 
 # "./dist/", "/dist" and "dist" are one and the same publish folder to netlify
 function Get-PublishName([string]$value) { return ($value -replace '\\', '/' -replace '^(\.?/)+', '' -replace '/+$', '' -replace '^\.$', '') }
-
+# netlify reads a base folder from the top of the git project (the nearest .git folder above), and
+# then takes publish and a second netlify.toml from inside it. $null when all of that stays here
+function Get-BaseProblem([string]$full, $toml) {
+  if (-not @($toml.bases).Count) { return $null }
+  $top = $full
+  while ($top -and -not (Test-Path -LiteralPath (Join-Path $top '.git') -PathType Container)) { $top = [IO.Path]::GetDirectoryName($top) }
+  if ($top -and $top.TrimEnd('\') -ine $full) {
+    return '설정 파일(netlify.toml)에 base 가 있는데, 이 폴더가 더 큰 git 프로젝트 안에 있어요. 이 폴더 밖의 파일이 올라갈 수 있어요. git 프로젝트의 맨 위 폴더를 골라 주세요.'
+  }
+  foreach ($b in $toml.bases) {
+    $name = Get-PublishName $b
+    if (-not $name) { continue }
+    $dir = if ($name -match ':') { $name } else { Get-FullDir (Join-Path $full $name) }
+    if (-not (Test-Under $dir $full)) { return '설정 파일(netlify.toml)의 base 가 이 폴더 밖을 가리켜요.' }
+    if ($dir -ieq $full -or -not (Test-Path -LiteralPath (Join-Path $dir 'netlify.toml'))) { continue }
+    $inner = Get-TomlBuild $dir
+    $named = @($inner.publish) + $inner.otherPublish + $inner.devPublish + $inner.bases | Where-Object { $_ }
+    if ($inner.unread -or $named -or ($inner.command -and $inner.command -cne $toml.command)) {
+      return 'base 폴더 안에 netlify.toml 이 또 있고 올릴 폴더나 명령이 따로 적혀 있어요. 검사한 것과 다른 것이 올라갈 수 있어요. 설정 파일을 하나로 합쳐 주세요.'
+    }
+  }
+  return $null
+}
 
 # The "downloaded from the internet" block is lifted from the kit's own files only: the kit may sit
 # directly in Downloads or on the Desktop, and the other files there must keep their warning
@@ -181,7 +205,7 @@ function Remove-UploadStage([string]$Stage) {
 }
 
 function New-Verdict([bool]$ok, [string]$code, [string]$message) {
-  return @{ ok = $ok; code = $code; message = $message; suggest = @(); needsBuild = $false; needsParts = $false; publishDir = ''; buildCommand = ''; rules = ''; mode = 'copy'; functionsDir = ''; passDir = $false; hide = @() }
+  return @{ ok = $ok; code = $code; message = $message; suggest = @(); needsBuild = $false; needsParts = $false; publishDir = ''; buildCommand = ''; rules = ''; mode = 'copy'; baseDirs = @(); functionsDir = ''; passDir = $false; hide = @() }
 }
 
 function Get-WebSubFolders([string]$full) {
@@ -304,6 +328,8 @@ function Get-HiddenPaths([string]$full, [string]$pub, $code) {
 function New-FullVerdict([string]$full, $toml, [bool]$hasPkg) {
   # netlify may upload the folder another line names, not the one checked here. With no [build]
   # publish the whole folder is checked, which covers any ordinary folder inside it
+  $why = Get-BaseProblem $full $toml
+  if ($why) { return New-Verdict $false 'base' $why }
   $main = Get-PublishName $toml.publish
   foreach ($p in $toml.otherPublish) {
     $name = Get-PublishName $p
@@ -322,6 +348,7 @@ function New-FullVerdict([string]$full, $toml, [bool]$hasPkg) {
   $v = New-Verdict $true 'full' ''
   $v.mode = 'full'
   $v.publishDir = $pub
+  if ($main) { $v.baseDirs = @($toml.bases | ForEach-Object { Join-Path (Join-Path $full (Get-PublishName $_)) $main }) }
   $v.passDir = -not $toml.has
   $v.needsParts = Test-HasPackages $full
   $v.buildCommand = [string]$toml.command

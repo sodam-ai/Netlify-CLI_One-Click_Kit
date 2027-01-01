@@ -264,6 +264,44 @@ try {
   Put 'mono\capup\index.html'; Put 'mono\capup\netlify.toml' "[Build]`nPublish = `"../`"`n"
   Check 'the same with capital letters' { -not (Get-LocalFolder (At 'mono\capup')).ok }
 
+  # netlify can read publish from a "base" folder (settings file or website), so its own upload may
+  # take another folder than the one named: nothing there may go up unseen
+  . (Join-Path $root 'lib\dash_publish.ps1')
+  function Scan([string]$rel) { $d = At $rel; return Get-FolderScan (V $d) $d }
+  $ctxEnv = "[context.production.environment]`nA = `"1`"`n"
+  Put 'b1\dist\index.html'; Put 'b1\web\dist\index.html'; Put 'b1\web\dist\server.pem'
+  Put 'b1\netlify.toml' "[build]`nbase = `"web`"`npublish = `"dist`"`n"
+  Check 'a key in the base folder is found' { @((Scan 'b1').keys).Count -eq 1 }
+  Put 'b2\dist\index.html'; Put 'b2\web\dist\server.pem'; Put 'b2\netlify.toml' "[build]`npublish = `"dist`"`n$ctxEnv"
+  Check 'also when only the website names the base' { @((Scan 'b2').keys).Count -eq 1 }
+  Put 'b3\dist\index.html'; Put 'b3\dist\data.sql'; Put 'b3\netlify.toml' "[build]`npublish = `"dist`"`n$ctxEnv"
+  Check 'a file is listed once, not twice' { @((Scan 'b3').suspicious).Count -eq 1 }
+  Put 'b4\web\.out\index.html'; Put 'b4\web\.out\server.pem'; Put 'b4\netlify.toml' "[build]`nbase = `"web`"`npublish = `".out`"`n"
+  Check 'a dot folder under base is checked too' { @((Scan 'b4').keys).Count -eq 1 }
+  [void](At 'git\.git'); Put 'git\site\index.html'; Put 'git\site\netlify.toml' "[build]`nbase = `"other`"`n"
+  Check 'base inside a bigger git project is refused' { $v = V (At 'git\site'); -not $v.ok -and $v.code -eq 'base' }
+  Check 'and is not run on this PC either' { -not (Get-LocalFolder (At 'git\site')).ok }
+  [void](At 'gitown\.git'); Put 'gitown\index.html'; Put 'gitown\web\index.html'; Put 'gitown\netlify.toml' "[build]`nbase = `"web`"`n"
+  Check 'base in the git project folder itself is fine' { (V (At 'gitown')).ok }
+  Put 'b5\index.html'; Put 'b5\netlify.toml' "[context.production]`nbase = `"../`"`n"
+  Check 'a base that leaves the folder is refused' { (V (At 'b5')).code -eq 'base' }
+  Put 'b6\web\index.html'; Put 'b6\netlify.toml' "[build]`nbase = `"web`"`n"; Put 'b6\web\netlify.toml' "[build]`npublish = `"../private`"`n"
+  Check 'a second netlify.toml in base naming its own folder is refused' { (V (At 'b6')).code -eq 'base' }
+  Put 'b7\web\index.html'; Put 'b7\netlify.toml' "[build]`nbase = `"web`"`n"; Put 'b7\web\netlify.toml' "[[headers]]`nfor = `"/*`"`n[headers.values]`nX-A = `"1`"`n"
+  Check 'a second netlify.toml with only headers is fine' { (V (At 'b7')).ok }
+
+  # a settings file the kit cannot read must not switch the local checks off
+  Put 'u\in\index.html'; Put 'u\in\netlify.toml' "[build]`npublish = `"../`"`n[Context.x]`npublish = { toString = 1, valueOf = 1 }`n"
+  Check 'an odd publish value does not blind the reader' { -not (Get-LocalFolder (At 'u\in')).ok }
+  Put 'u2\index.html'; Put 'u2\netlify.toml' "[build`n"
+  Check 'an unreadable settings file stops a local run' { $r = Get-LocalFolder (At 'u2'); -not $r.ok -and $r.message }
+
+  # the preview server follows a link out of the folder
+  Put 'j\outside\index.html'; Put 'j\site\index.html'; Put 'j\site\netlify.toml' "[build]`npublish = `"dist`"`n"
+  [void](New-Item -ItemType Junction -Path (Join-Path $tmp 'j\site\dist') -Target (Join-Path $tmp 'j\outside'))
+  try { Check 'a publish folder that is a link is not run' { -not (Get-LocalFolder (At 'j\site')).ok } }
+  finally { [IO.Directory]::Delete((Join-Path $tmp 'j\site\dist')) }
+
   # names that usually hold secrets are shown before anything goes up
   $names =@('credentials.json', 'serviceAccountKey.json', 'my-service-account.json', 'prod.env', 'backup.sql', 'data.sqlite', 'users.csv', 'vault.kdbx', 'old.bak')
   Put 'leak\index.html'; foreach ($n in $names) { Put "leak\$n" }

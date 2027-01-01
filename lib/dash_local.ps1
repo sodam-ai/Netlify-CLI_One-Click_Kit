@@ -2,6 +2,25 @@
 # folder, so every start needs a yes. One run at a time, beside the normal jobs, until stopped.
 $script:local = $null
 
+# why netlify's preview server must not run here, or $null: it hands out whatever publish names,
+# even a folder above this one, and follows links
+function Get-LocalProblem([string]$full, $toml) {
+  if ($toml.unread) { return '설정 파일(netlify.toml)의 내용을 읽지 못해 실행할 수 없어요. 파일의 오타를 고친 뒤 다시 해 주세요.' }
+  $why = Get-BaseProblem $full $toml
+  if ($why) { return $why }
+  foreach ($p in (@($toml.publish) + $toml.otherPublish + $toml.devPublish)) {
+    $name = Get-PublishName $p
+    if (-not $name) { continue }
+    $at = if ($name -match ':') { $name } else { Get-FullDir (Join-Path $full $name) }
+    if (-not (Test-Under $at $full)) { return '설정 파일(netlify.toml)의 publish 가 이 폴더 밖을 가리켜 실행할 수 없어요. 상위 폴더의 파일까지 보일 수 있어요.' }
+    while ($at -and $at -ine $full) {
+      if ((Test-Path -LiteralPath $at) -and (Test-Link (Get-Item -LiteralPath $at -Force))) { return '설정의 publish 폴더가 바로가기(링크)라 실행할 수 없어요. 밖의 파일까지 보일 수 있어요. 진짜 폴더로 바꿔 주세요.' }
+      $at = [IO.Path]::GetDirectoryName($at)
+    }
+  }
+  return $null
+}
+
 function Get-LocalFolder([string]$path) {
   # a path with characters Windows does not allow throws instead of just not existing
   $full = ''
@@ -20,15 +39,9 @@ function Get-LocalFolder([string]$path) {
   if ($full.StartsWith('\\') -and ($f.hasPkg -or $f.hasToml)) {
     return @{ ok = $false; message = '네트워크 폴더에서는 프로젝트를 실행할 수 없어요. 폴더를 내 컴퓨터로 복사한 뒤 골라 주세요.' }
   }
-  # netlify's preview server hands out whatever publish names, even a folder above this one
-  try { $toml = Get-TomlBuild $full }
-  catch { return @{ ok = $false; message = '설정 파일(netlify.toml)을 읽을 수 없어요. 그 파일을 쓰고 있는 프로그램을 닫은 뒤 다시 해 주세요.' } }
-  foreach ($p in (@($toml.publish) + $toml.otherPublish + $toml.devPublish)) {
-    $name = Get-PublishName $p
-    if ($name -and ($name -match ':' -or -not (Test-Under (Get-FullDir (Join-Path $full $name)) $full))) {
-      return @{ ok = $false; message = '설정 파일(netlify.toml)의 publish 가 이 폴더 밖을 가리켜 실행할 수 없어요. 상위 폴더의 파일까지 보일 수 있어요.' }
-    }
-  }
+  try { $why = Get-LocalProblem $full (Get-TomlBuild $full) }
+  catch { $why = '설정 파일(netlify.toml)을 읽을 수 없어요. 그 파일을 쓰고 있는 프로그램을 닫은 뒤 다시 해 주세요.' }
+  if ($why) { return @{ ok = $false; message = $why } }
   return $f
 }
 

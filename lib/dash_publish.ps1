@@ -10,9 +10,25 @@ function Get-FolderScan($v, [string]$dir, $files = $null) {
   $from = if ($v.publishDir -and (Test-Path -LiteralPath $v.publishDir)) { $v.publishDir } else { $dir }
   $scan = Get-UploadScan $from -Project $dir -Files $files
   $code = if ($v.functionsDir) { $v.functionsDir } elseif ($v.mode -eq 'full') { Join-Path $dir 'netlify' } else { '' }
-  if ($code -and (Test-Path -LiteralPath $code) -and -not (Test-Under (Get-FullDir $code) (Get-FullDir $from))) {
-    $more = Get-UploadScan $code -Project $dir
-    foreach ($k in @('keys', 'suspicious', 'links', 'unread')) { $scan[$k] = @($scan[$k]) + @($more[$k]) }
+  $top = Get-FullDir $dir
+  $seen = Get-FullDir $from
+  $also = @()
+  # netlify's own upload can take another folder than the one named here (a base folder in the
+  # settings file or on the website), so the whole chosen folder is checked as well
+  if ($v.mode -eq 'full') {
+    if ($seen -ine $top) { $also = @($top) }
+    # the walk skips dot names: a dot publish folder under base is looked at by itself
+    $also += @($v.baseDirs | Where-Object { $_ -and (Test-Path -LiteralPath $_) -and (Get-FullDir $_).Substring($top.Length) -match '\\\.' })
+  }
+  elseif ($code -and (Test-Path -LiteralPath $code) -and -not (Test-Under (Get-FullDir $code) $seen)) { $also = @($code) }
+  foreach ($extra in $also) {
+    $more = Get-UploadScan $extra -Project $dir
+    # what the first pass already listed is not listed a second time under a longer name
+    $done = if ((Get-FullDir $extra) -ieq $top -and $seen -ine $top) { $seen.Substring($top.Length).TrimStart('\') + '\' } else { '' }
+    foreach ($k in @('keys', 'suspicious', 'links', 'unread')) {
+      $scan[$k] = @($scan[$k]) + @($more[$k] | Where-Object { $_ -and -not ($done -and $_.StartsWith($done, [StringComparison]::OrdinalIgnoreCase)) })
+    }
+    $scan.capped = $scan.capped -or $more.capped
   }
   return $scan
 }
