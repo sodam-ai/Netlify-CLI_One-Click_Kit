@@ -125,6 +125,16 @@ try {
   Check 'screen file missing: exit 1 and reason page-missing' { $rc -eq 1 -and [IO.File]::ReadAllText($errorFile) -match 'reason=page-missing' }
   Rename-Item -LiteralPath (Join-Path $kit 'lib\dashboard.off') -NewName 'dashboard.html'
 
+  # double click inside the ZIP viewer: Windows takes out this one file, so there is no lib beside it
+  $alone = MkDir2 (Join-Path $tmp 'alone')
+  Copy-Item -LiteralPath (Join-Path $root '시작하기.bat') -Destination $alone
+  $said = Join-Path $tmp 'alone.txt'
+  $rc = Invoke-Cmd ('"' + (Join-Path $alone '시작하기.bat') + '" > "' + $said + '" 2>&1')
+  $text = [IO.File]::ReadAllText($said, [Text.Encoding]::Default)
+  Check 'without lib: exit 1' { $rc -eq 1 }
+  Check 'without lib: says to extract the ZIP first, in Korean and English' { $text -match '압축 풀기' -and $text -match 'Extract All' }
+  Check 'without lib: no raw program error' { $text -notmatch 'start_failed|-File' }
+
   # --- lib\setup.ps1: install and remove, with the same exit codes the window reads ---
   $cli = Join-Path $prefix 'netlify.cmd'
   [IO.File]::WriteAllText($nodeVer, 'v20.11.0')

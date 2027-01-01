@@ -386,6 +386,7 @@ Try **[문제 진단]** (Diagnosis) on the home screen first. **[자세히 보�
 |---|---|
 | "Windows protected your PC" | Confirm the official source → More info → Run anyway |
 | No window opens and the black window shows a message | Follow the reason shown. The same text is in `%LOCALAPPDATA%\NetlifyOneClickKit\last-start-error.txt`. Also check that Edge or Chrome is installed and that antivirus is not blocking PowerShell |
+| `Extract the whole ZIP first` appears | The ZIP was not extracted, or `시작하기.bat` was moved on its own. Use **Extract All** and run it from the extracted folder |
 | "Node.js 가 먼저 필요해요" (Node.js is needed) | Press the button shown. If already installed, check the version is 22.13 or newer |
 | "설치는 끝났는데 도구를 찾지 못했어요" (Installed but tool not found) | Close the window and open it again |
 | "작업이 끝까지 되지 않았어요" (The task did not finish) | Read Details, check internet, antivirus, or company network, then retry |
@@ -712,7 +713,7 @@ Results on Windows 11, 2027-01-01:
 |---|---|---|
 | `rules` | Which folders may be uploaded | 159 / 0 |
 | `server` | The helper program | 154 / 0 |
-| `launcher` | The launcher and the install and removal script | 22 / 0 |
+| `launcher` | The launcher and the install and removal script | 25 / 0 |
 | `ui` | Screens (Edge) | 86 / 0 |
 | `realcli` | Real tool + fake server | 173 / 0 |
 
@@ -760,6 +761,7 @@ Compiled from Git commits, pull requests and releases. Click to expand. The vers
 - Changed: if the window cannot open, the kit **shows why** and records it instead of opening a black-window menu
 - Install and removal moved to `lib\setup.ps1`
 - Security: during install and removal, a program of the same name (such as `node`) lying in the working folder can no longer run instead of the installed one
+- Running the kit without extracting the ZIP now explains what to do instead of showing a raw program error
 </details>
 
 <details>
