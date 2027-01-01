@@ -271,7 +271,9 @@ The helper runs **the command written there**. Before that, installing packages 
 | Secret key files (`.pem` `.key` `.pfx` `.p12` `.ppk` `id_rsa`, etc.) | Risk of leaking | Move those files out of the folder |
 | A folder with a file that cannot be read | It cannot be checked | Close the program using that file, or choose another folder |
 | 0 files, or more than 20,000 | Cannot upload | Choose a folder with website files only |
-| The publish folder is outside the folder you chose | A different folder could be uploaded | Fix the settings |
+| The publish folder is outside the folder you chose | A different folder could be uploaded | Fix the settings. **Run on my computer** is refused for the same reason |
+| `netlify.toml` also sets `publish` to a different folder elsewhere (such as `[context.…]`) | The folder that was checked and the folder that goes up would differ | Remove that line or make it match `publish` in `[build]` |
+| A network folder (starting with `\\`) that needs a build or parts | Commands would run in the Windows folder | Copy it to a folder on your PC |
 | A folder with server features or settings such as `base` or plugins | Usually not blocked; it **asks first**, because programs in the folder will run on your PC. It **is blocked** if server code sits inside the published folder and there is a `base`, build command, plugin or context setting, or the published folder is itself a code folder | If you trust it, press **[믿는 폴더예요, 계속]**. If blocked, move the pages into `public` and set `publish = "public"` in `netlify.toml` |
 | A folder that contains a junction or symbolic link | Other files on your PC could be uploaded with it | Move it out or replace it with real files |
 
@@ -424,7 +426,7 @@ Try **[문제 진단]** (Diagnosis) on the home screen first. **[자세히 보�
 | An upload, install or build never finishes | These jobs have no time limit (only lookups such as login or lists give up after 3 minutes). Closing the window stops a **full upload, a build, or installing parts**. If it still says another task is running, restart the PC |
 | "업데이트하지 못했어요" (Update failed, black window) | Check the internet and try again |
 | Your site shows `Site not available` | The free credits may be used up. Check at <https://app.netlify.com> ([4.4](#44-cost-free-and-paid)) |
-| Build or local run misbehaves for a project on a network folder (starting with `\\`) | This setup has not been checked. Copy the project to a folder on your PC |
+| A project on a network folder (starting with `\\`) does not build or run | Not supported. Copy the project to a folder on your PC |
 | A new account cannot make its first upload, or you logged in but it says you are not | An older problem fixed on 2027-01-01. Download again with **Code → Download ZIP** |
 | Garbled text or broken menu in the black window | Remove symbols such as `&` from the kit folder path |
 

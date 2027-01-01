@@ -30,7 +30,7 @@ function Find-ConfigReader {
 # What netlify.toml says about building. It decides what may run on this PC, so netlify's own
 # reader is used; a file that cannot be read this way is "not simple" and goes to the advanced menu.
 function Get-TomlBuild([string]$Dir) {
-  $r = @{ has = $false; simple = $true; netlifyOnly = $false; publish = ''; command = ''; rules = ''; base = ''; codeDirs = @() }
+  $r = @{ has = $false; simple = $true; netlifyOnly = $false; publish = ''; command = ''; rules = ''; base = ''; codeDirs = @(); otherPublish = @(); devPublish = @() }
   $f = Join-Path $Dir 'netlify.toml'
   if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return $r }
   $r.has = $true
@@ -43,10 +43,13 @@ function Get-TomlBuild([string]$Dir) {
     if ($LASTEXITCODE -ne 0) { throw 'netlify cannot read this file' }
     $read = ConvertFrom-Json -InputObject (@($json) -join '')
     foreach ($k in @('simple', 'netlifyOnly', 'publish', 'command', 'rules', 'base')) { $r[$k] = $read.$k }
-    $r.codeDirs = @($read.codeDirs)
+    foreach ($k in @('codeDirs', 'otherPublish', 'devPublish')) { $r[$k] = @($read.$k) }
   } catch { $r.simple = $false }
   return $r
 }
+
+# "./dist/", "/dist" and "dist" are one and the same publish folder to netlify
+function Get-PublishName([string]$value) { return ($value -replace '\\', '/' -replace '^(\.?/)+', '' -replace '/+$', '' -replace '^\.$', '') }
 
 
 # The "downloaded from the internet" block is lifted from the kit's own files only: the kit may sit
@@ -202,8 +205,15 @@ function Test-UnbuiltSource([string]$Dir) {
 
 # a locked or unreadable file is a refusal with a reason, never an internal error
 function Test-DeployFolder([string]$Path, [string]$KitRoot) {
-  try { return Read-DeployFolder $Path $KitRoot }
-  catch { return New-Verdict $false 'unreadable' '이 폴더 안의 파일을 읽을 수 없어요. 그 파일을 쓰고 있는 프로그램을 닫거나, 다른 폴더를 골라 주세요.' }
+  try {
+    $v = Read-DeployFolder $Path $KitRoot
+    # cmd cannot start in a network folder: npm and the build would run in the Windows folder instead
+    if ($v.ok -and (Get-FullDir $Path).StartsWith('\\') -and ($v.needsBuild -or $v.needsParts -or
+        ($v.mode -eq 'full' -and -not (Test-NothingToBuild $v (Get-FullDir $Path))))) {
+      return New-Verdict $false 'network' '네트워크 폴더에서는 빌드나 부품 설치를 할 수 없어요. 폴더를 내 컴퓨터로 복사한 뒤 골라 주세요.'
+    }
+    return $v
+  } catch { return New-Verdict $false 'unreadable' '이 폴더 안의 파일을 읽을 수 없어요. 그 파일을 쓰고 있는 프로그램을 닫거나, 다른 폴더를 골라 주세요.' }
 }
 
 # folders that are never uploaded from or run in: $null when this one is fine
@@ -292,6 +302,15 @@ function Get-HiddenPaths([string]$full, [string]$pub, $code) {
 
 # netlify's own upload runs inside the chosen folder: only after the user says the folder is trusted
 function New-FullVerdict([string]$full, $toml, [bool]$hasPkg) {
+  # netlify may upload the folder another line names, not the one checked here. With no [build]
+  # publish the whole folder is checked, which covers any ordinary folder inside it
+  $main = Get-PublishName $toml.publish
+  foreach ($p in $toml.otherPublish) {
+    $name = Get-PublishName $p
+    if ($name -ine $main -and ($main -or $name -match ':|(^|/)(\.|node_modules(/|$))')) {
+      return New-Verdict $false 'contextpublish' '설정 파일(netlify.toml)에 올릴 폴더(publish)가 다르게 또 적혀 있어서(예: [context] 부분) 올리지 않았어요. 검사한 폴더와 실제로 올라가는 폴더가 달라질 수 있어요. 그 publish 줄을 지우거나 [build] 의 publish 와 같게 해 주세요.'
+    }
+  }
   $rel = ([string]$toml.publish) -replace '^(\.?[\\/])+', ''
   $pub = $full
   # a drive letter cannot be joined to the folder, and points outside it anyway

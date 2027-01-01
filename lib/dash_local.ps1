@@ -17,6 +17,18 @@ function Get-LocalFolder([string]$path) {
   if ($f.hasToml -or $f.hasPkg) { $f.kinds += 'build' }
   if ($f.hasFunctions) { $f.kinds += 'functions' }
   if (-not $f.kinds.Count) { return @{ ok = $false; message = '실행할 것이 없는 폴더예요. index.html 이나 package.json 이 있는 폴더를 골라 주세요.' } }
+  if ($full.StartsWith('\\') -and ($f.hasPkg -or $f.hasToml)) {
+    return @{ ok = $false; message = '네트워크 폴더에서는 프로젝트를 실행할 수 없어요. 폴더를 내 컴퓨터로 복사한 뒤 골라 주세요.' }
+  }
+  # netlify's preview server hands out whatever publish names, even a folder above this one
+  try { $toml = Get-TomlBuild $full }
+  catch { return @{ ok = $false; message = '설정 파일(netlify.toml)을 읽을 수 없어요. 그 파일을 쓰고 있는 프로그램을 닫은 뒤 다시 해 주세요.' } }
+  foreach ($p in (@($toml.publish) + $toml.otherPublish + $toml.devPublish)) {
+    $name = Get-PublishName $p
+    if ($name -and ($name -match ':' -or -not (Test-Under (Get-FullDir (Join-Path $full $name)) $full))) {
+      return @{ ok = $false; message = '설정 파일(netlify.toml)의 publish 가 이 폴더 밖을 가리켜 실행할 수 없어요. 상위 폴더의 파일까지 보일 수 있어요.' }
+    }
+  }
   return $f
 }
 
