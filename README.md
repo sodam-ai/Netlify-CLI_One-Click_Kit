@@ -14,7 +14,7 @@
 | 키트 값 | 무료 (Apache License 2.0) |
 | Netlify 서비스 값 | 무료 요금제 있음. 한도와 조건은 [비용](#44-비용-무료와-유료) 참고 |
 | 만든 곳 | SoDam AI Studio. **Netlify, Inc.와 제휴·후원 관계가 없는 독립 도구**입니다 |
-| 이 문서의 기준 | GitHub `main` (2027-01-01). [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) 의 `v1.0.0` ZIP에는 그 뒤의 기능과 **보안 수정이 없습니다** |
+| 이 문서의 기준 | 릴리스 `v1.1.0` (2027-01-01). [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) 에서 받을 수 있습니다. 옛 `v1.0.0` ZIP에는 그 뒤의 기능과 **보안 수정이 없습니다** |
 
 **어디부터 읽으면 되나요?**
 
@@ -148,7 +148,7 @@
 
 1. 저장소를 엽니다: <https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit>
 2. 초록색 **Code** 버튼 → **Download ZIP** 을 누릅니다.
-   - Releases 화면의 `v1.0.0` 은 예전 판입니다. 최신 수정이 필요하면 **Code → Download ZIP** 을 쓰세요.
+   - 또는 [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) 에서 **`v1.1.0`** 의 **Source code (zip)** 를 받아도 됩니다. 옛 `v1.0.0` 은 보안 수정이 없으니 쓰지 마세요.
 3. 받은 ZIP 파일을 **마우스 오른쪽 클릭 → 속성 → 아래쪽 "차단 해제" 체크 → 확인**. (체크 항목이 없으면 그냥 넘어갑니다.)
 4. ZIP을 **마우스 오른쪽 클릭 → 압축 풀기**. 폴더 이름에 `&` 같은 기호가 없는 곳을 권장합니다.
 5. **정상 확인:** 푼 폴더에 `시작하기.bat` 와 `lib\dashboard.html` 이 있으면 됩니다. `lib\dashboard.html` 이 없다면 도우미 창이 없는 예전 버전입니다.
@@ -762,7 +762,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\dashboard\run.ps1
 
 ### 19.3 배포
 
-- 최신 내용은 **저장소 ZIP**(Code → Download ZIP)입니다. [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) 의 ZIP은 그 시점에 고정된 판입니다.
+- 정식 판은 [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) 의 최신 버전(`v1.1.0`)입니다. ZIP은 그 시점에 고정되며, 그 뒤에 합친 변경은 **저장소 ZIP**(Code → Download ZIP)에 먼저 들어갑니다.
 - 자동 검사(CI)는 없습니다. 시험, PR, 병합, 릴리스는 사람이 실행합니다.
 - 파일 인코딩 규칙: `INSTALL/RUN/UNINSTALL.bat` 은 CP949 + CRLF, `시작하기.bat` 과 `lib\open_dashboard.bat` 은 ASCII + CRLF, `.ps1` 은 UTF-8(BOM) + CRLF. 편집기가 바꾸면 검은 창이 오작동할 수 있습니다.
 - 올리기 명령의 형태: `netlify deploy --site <id> --no-build --dir <임시 폴더>\site --json` (함수가 있으면 `--functions` 추가, 진짜 공개는 `--prod` 추가). 임시 폴더에서 실행합니다. "믿는 폴더" 프로젝트는 `netlify deploy --site <id> --json` 에 상황에 따라 `--dir`·`--functions`·`--no-build`·`--prod` 를 붙여 실행합니다. 고른 폴더나 그 위에 `.git` 폴더가 없으면 한 단계 위 폴더에서 `--cwd <고른 폴더>` 로 실행합니다.
@@ -790,10 +790,10 @@ flowchart LR
 
 ## 20. 업데이트 내역
 
-Git 커밋, Pull Request, Release 기록을 기준으로 정리했습니다. 눌러서 펼치세요. Releases 에 올린 판은 `v1.0.0` 하나입니다.
+Git 커밋, Pull Request, Release 기록을 기준으로 정리했습니다. 눌러서 펼치세요. Releases 에 올린 판은 `v1.0.0` 과 `v1.1.0` 입니다. `v1.1.0` 에는 `v1.0.0` 뒤의 PR #6 ~ #14 가 모두 들어 있습니다.
 
 <details open>
-<summary><b>2027-01-01 · 올리기·실행 범위 보안 수정 (PR #9 ~ #12)</b></summary>
+<summary><b>2027-01-01 · v1.1.0 — 올리기·실행 범위 보안 수정 (PR #9 ~ #12)</b></summary>
 
 - 수정: `netlify.toml` 의 다른 곳(`[context.…]`, `[Build]`)에 적힌 `publish` 때문에 검사하지 않은 폴더가 올라갈 수 있던 문제
 - 수정: `base` 설정(파일 또는 Netlify 웹 화면), 점·`node_modules` 폴더 때문에 개인 키 파일이 검사 없이 올라갈 수 있던 문제

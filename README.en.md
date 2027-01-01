@@ -14,7 +14,7 @@ Double-click `시작하기.bat` ("Start here") and a **helper window** opens.
 | Cost of the kit | Free (Apache License 2.0) |
 | Cost of the Netlify service | A free plan exists. See [Cost](#44-cost-free-and-paid) for limits |
 | Made by | SoDam AI Studio. An **independent tool, not affiliated with or endorsed by Netlify, Inc.** |
-| What this guide describes | GitHub `main` (2027-01-01). The `v1.0.0` ZIP under [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) **does not include** later features and **security fixes** |
+| What this guide describes | Release `v1.1.0` (2027-01-01), available under [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases). The older `v1.0.0` ZIP **does not include** later features and **security fixes** |
 
 **Where should I start?**
 
@@ -148,7 +148,7 @@ The kit, netlify-cli, and Node.js themselves are free.
 
 1. Open the repository: <https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit>
 2. Click the green **Code** button → **Download ZIP**.
-   - The `v1.0.0` on the Releases page is the older version. Use **Code → Download ZIP** to get the latest fixes.
+   - Or download **Source code (zip)** of **`v1.1.0`** from [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases). Do not use the older `v1.0.0`: it lacks the security fixes.
 3. **Right-click the ZIP → Properties → check "Unblock" near the bottom → OK.** (If there is no such checkbox, skip this.)
 4. **Right-click the ZIP → Extract All.** Prefer a folder path without symbols such as `&`.
 5. **Check:** the extracted folder should contain `시작하기.bat` and `lib\dashboard.html`. If `lib\dashboard.html` is missing, you have an older version without the helper window.
@@ -762,7 +762,7 @@ There is no build step, and the repository has no `package.json`, lint, or type-
 
 ### 19.3 Distribution
 
-- The newest content is the **repository ZIP** (Code → Download ZIP). A ZIP under [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) is frozen at that point.
+- The official version is the latest one under [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) (`v1.1.0`). Its ZIP is frozen at that point; later merged changes appear first in the **repository ZIP** (Code → Download ZIP).
 - There is no automatic check (CI). Tests, pull requests, merges and releases are run by a person.
 - File encoding rules: `INSTALL/RUN/UNINSTALL.bat` are CP949 + CRLF, `시작하기.bat` and `lib\open_dashboard.bat` are ASCII + CRLF, `.ps1` files are UTF-8 (BOM) + CRLF. If an editor changes these, the black window can misbehave.
 - Shape of the upload command: `netlify deploy --site <id> --no-build --dir <temporary folder>\site --json` (add `--functions` when there are functions, `--prod` for real publish). It runs in the temporary folder. A trusted-folder project runs `netlify deploy --site <id> --json`, adding `--dir`, `--functions`, `--no-build` or `--prod` as needed. With no `.git` folder in or above the chosen folder, it runs from the parent folder with `--cwd <chosen folder>`.
@@ -790,10 +790,10 @@ flowchart LR
 
 ## 20. Update history
 
-Compiled from Git commits, pull requests and releases. Click to expand. The only version published under Releases is `v1.0.0`.
+Compiled from Git commits, pull requests and releases. Click to expand. The versions published under Releases are `v1.0.0` and `v1.1.0`. `v1.1.0` contains everything from PR #6 to #14 made after `v1.0.0`.
 
 <details open>
-<summary><b>2027-01-01 · Security fixes for what gets uploaded and served (PR #9 to #12)</b></summary>
+<summary><b>2027-01-01 · v1.1.0 — security fixes for what gets uploaded and served (PR #9 to #12)</b></summary>
 
 - Fixed: a `publish` written elsewhere in `netlify.toml` (`[context.…]`, `[Build]`) could upload a folder that was never checked
 - Fixed: a `base` setting (in the file or on the Netlify website) and dot or `node_modules` folders could carry private key files up unchecked
