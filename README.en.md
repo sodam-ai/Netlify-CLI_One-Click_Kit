@@ -3,15 +3,25 @@
 A Windows tool that lets you **put your website on the internet** with **a few button clicks**, without knowing any commands.
 Double-click `시작하기.bat` ("Start here") and a **helper window** opens.
 
+> **You only need `시작하기.bat`.** Install, upload, site management and removal are all inside it. **Do not delete** the other bat files. ([Why are there several?](#8-how-to-run))
+
 **Language / 언어:** [한국어](./README.md) · English
 
 | Item | Details |
 |---|---|
-| Supported computers | Windows 10 · 11 (no macOS, Linux, or phones) |
+| Supported computers | Checked on Windows 11. Windows 10 is intended but **has not been checked**. No macOS, Linux, or phones |
 | Screen language | The helper window is **Korean only**. The older black-window menus are mostly English. This guide translates the buttons |
 | Cost of the kit | Free (Apache License 2.0) |
 | Cost of the Netlify service | A free plan exists. See [Cost](#44-cost-free-and-paid) for limits |
 | Made by | SoDam AI Studio. An **independent tool, not affiliated with or endorsed by Netlify, Inc.** |
+| What this guide describes | GitHub `main` (2027-01-01). The `v1.0.0` ZIP under [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) **does not include** later features and fixes |
+
+**Where should I start?**
+
+| I am | Read |
+|---|---|
+| A first-time everyday user | [4. Prerequisites](#4-prerequisites-and-required-programs) → [5. Download](#5-how-to-download) → [6. Quick start](#6-quick-start) → [10. Use](#10-how-to-use) → [13. Troubleshooting](#13-troubleshooting) |
+| A developer or administrator | [7.2](#72-manual-developers-and-administrators) · [9. Configuration](#9-configuration) · [11. Commands](#11-commands) · [17. Architecture](#17-how-it-works-architecture) · [18. Security](#18-security-and-data-flow) · [19. Test and distribute](#19-for-developers-and-administrators-test-build-distribute) |
 
 ---
 
@@ -56,8 +66,9 @@ Double-click `시작하기.bat` ("Start here") and a **helper window** opens.
 | Automatic setup | On first run it installs the Netlify tool and opens the login page |
 | Practice upload | Uploads the one-page sample in the kit as a preview |
 | Publish my site | Choose a folder, then press **preview** or **real publish** |
+| Remembers the destination | Choosing the same folder again pre-selects the site you uploaded it to last time |
 | Safety check before upload | Blocks whole personal folders, secret key files, empty folders, and more |
-| Build for you | If `netlify.toml` has a build command, shows that exact command, then installs the project's packages and runs **only that command** after you press the button |
+| Build for you | If `netlify.toml` has a build command, shows that exact command, then, after you press the button, installs the project's packages (`npm install`) and runs that command. Install scripts in the project can also run during installation |
 | Upload projects with server features | For functions, plugins and similar settings, asks "do you trust this folder" and then uploads the Netlify way |
 | Run on my computer | Start and stop a preview server, a build, or a functions server with buttons |
 | Manage my sites | List, environment variables, deploy history, function list, logs, create an empty site |
@@ -88,7 +99,7 @@ Double-click `시작하기.bat` ("Start here") and a **helper window** opens.
 | Item | Condition | Without it |
 |---|---|---|
 | Windows PC | Windows 10 or 11 | The kit cannot be used |
-| Internet connection | For install, login, and upload | You see a "check your internet" message |
+| Internet connection | For install, login, and upload | You see a "check your internet" message (during installation of the tool, "The task did not finish") |
 | Netlify account | Free sign-up: <https://app.netlify.com/signup> · at least 13 years old (or the higher age your country requires) | You can create one in the login window |
 | Node.js | **22.13.0 or newer**. Official download: <https://nodejs.org/en/download> | The helper window guides you or installs it for you |
 | Netlify tool (netlify-cli) | Installed with npm | The helper window **installs it automatically** |
@@ -104,7 +115,7 @@ Double-click `시작하기.bat` ("Start here") and a **helper window** opens.
 ### 4.3 Hardware and install locations
 
 - The kit itself asks for no particular CPU or memory.
-- **Disk space:** the installed Netlify tool takes about **320 MB** (measured with netlify-cli 27.5.0). Node.js needs space of its own.
+- **Disk space:** the installed Netlify tool takes about **280 MB** (netlify-cli 27.33.0, measured on a Windows 11 PC on 2027-01-01). Node.js, and the extra parts downloaded the first time you run a project locally, need more space.
 - **Administrator rights:** not needed to install or remove the Netlify tool (it goes into your user folder). Windows may ask for permission when installing Node.js.
 
 | What | Where it is installed or stored |
@@ -114,19 +125,21 @@ Double-click `시작하기.bat` ("Start here") and a **helper window** opens.
 | Netlify login information and settings | `%APPDATA%\netlify\Config\config.json` (after a black-window login the key is in Windows Credential Manager instead) |
 | Sites the helper remembers | `%LOCALAPPDATA%\NetlifyOneClickKit` |
 | Node.js | Usually `C:\Program Files\nodejs` |
+| Temporary files while working | Under `%TEMP%`, deleted when the job ends |
 
 > Text wrapped in `%`, such as `%APPDATA%`, means "that folder on your computer". Paste it into the File Explorer address bar and press Enter to open it.
 
 ### 4.4 Cost: free and paid
 
-Checked on 2026-12-25 on the [Netlify pricing page](https://www.netlify.com/pricing/) and the [subscription agreement](https://www.netlify.com/pdf/self-serve-subscription-agreement.pdf). **These can change, so check again before you rely on them.**
+Checked on 2027-01-01 on the [Netlify pricing page](https://www.netlify.com/pricing/), the [credits documentation](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/how-credits-work/) and the [subscription agreement](https://www.netlify.com/pdf/self-serve-subscription-agreement.pdf). **These can change, so check again before you rely on them.**
 
 | Item | Details |
 |---|---|
-| Free plan | 0 USD. Hard limit of **300 credits per month** |
-| Examples of credit use | 15 per production deploy · 20 per GB of bandwidth · 2 per 10,000 web requests |
+| Free plan | 0 USD. Hard limit of **300 credits per month**. Unused credits do not roll over |
+| Examples of credit use | 15 per production deploy · 20 per GB of bandwidth · 2 per 10,000 web requests · 10 per GB-hour of server functions |
+| What costs no credits | Preview deploys and failed deploys. **Visits to a preview address** still count as web requests and bandwidth |
 | Simple math | With no other usage, **at most 20** real publishes per month |
-| Going over the limit | The free plan is **not charged**; Netlify may **pause** the affected services |
+| When credits run out | The free plan is **not charged**. Instead **all your sites are paused** and visitors see a `Site not available` page. Credits reset at the start of the next cycle |
 | Paid | Personal 9 USD per month (1,000 credits) · Pro 20 USD per month (from 3,000 credits), and others |
 
 The kit, netlify-cli, and Node.js themselves are free.
@@ -135,20 +148,22 @@ The kit, netlify-cli, and Node.js themselves are free.
 
 1. Open the repository: <https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit>
 2. Click the green **Code** button → **Download ZIP**.
+   - The `v1.0.0` on the Releases page is the older version. Use **Code → Download ZIP** to get the latest fixes.
 3. **Right-click the ZIP → Properties → check "Unblock" near the bottom → OK.** (If there is no such checkbox, skip this.)
 4. **Right-click the ZIP → Extract All.** Prefer a folder path without symbols such as `&`.
 5. **Check:** the extracted folder should contain `시작하기.bat` and `lib\dashboard.html`. If `lib\dashboard.html` is missing, you have an older version without the helper window.
 6. **If you got the very first helper-window version published on 2026-12-25,** delete it and download again. It is that old version if `lib\read_toml.mjs` is missing.
+7. **Do not run the files from inside the ZIP.** Always run them from the extracted folder.
 
 ## 6. Quick start
 
-| Step | What you do | What you should see |
-|---|---|---|
-| 1 | Double-click `시작하기.bat` | A black window briefly, then the **Netlify 원클릭 도우미** (Netlify One-Click Helper) window |
-| 2 | Wait (the first run installs the Netlify tool) | "Netlify 도구를 설치하는 중입니다" (Installing the Netlify tool) |
-| 3 | Click **Authorize** in the browser window that opens | The helper moves to "무엇을 할까요?" (What would you like to do?) |
-| 4 | Click **처음이라면: 연습으로 올려 보기** (First time? Try a practice upload) | "연습 성공" (Practice succeeded) and an address |
-| 5 | Click **열어 보기** (Open) | The practice page says "축하합니다!" (Congratulations!) |
+| Step | What you do | What you should see | If not |
+|---|---|---|---|
+| 1 | Double-click `시작하기.bat` | A black window briefly, then the **Netlify 원클릭 도우미** (Netlify One-Click Helper) window | Check that you extracted the ZIP. If only a black window stays, see [13](#13-troubleshooting) |
+| 2 | Wait (the first run installs the Netlify tool) | "Netlify 도구를 설치하는 중입니다" (Installing the Netlify tool) | Keep the window open. If it fails, check the internet and retry |
+| 3 | Click **Authorize** in the browser window that opens (within 10 minutes) | The helper moves to "무엇을 할까요?" (What would you like to do?) | Press **[다시 로그인]** (Log in again) |
+| 4 | Click **처음이라면: 연습으로 올려 보기** (First time? Try a practice upload) | "연습 성공" (Practice succeeded) and an address | Read the reason on screen, then **[문제 진단]** (Diagnosis) |
+| 5 | Click **열어 보기** (Open) | The practice page says "축하합니다!" (Congratulations!) | Press **[주소 복사]** (Copy address) and paste it into a browser |
 
 > If a blue **"Windows protected your PC"** screen appears, first confirm you downloaded from the official repository above, then click **More info → Run anyway**.
 
@@ -177,7 +192,7 @@ netlify --version
 ```
 
 - Where to run: a Command Prompt (cmd) in any folder.
-- `node -v` must show `v22.13.0` or newer. A Netlify documentation page lists a lower version, but **the actual package (netlify-cli 27.33.0) requires 22.13.0 or newer** (checked 2026-12-25).
+- `node -v` must show `v22.13.0` or newer. A Netlify documentation page lists a lower version, but **the actual package (netlify-cli 27.33.0, the newest on 2027-01-01) requires 22.13.0 or newer**.
 - The kit does not pin a version; it installs **whatever netlify-cli is newest at that time**.
 
 ## 8. How to run
@@ -189,6 +204,8 @@ netlify --version
 | `INSTALL.bat` | Install and update | `INSTALL.bat --classic` |
 | `UNINSTALL.bat` | Removal | `UNINSTALL.bat --classic` |
 
+- **For everyday use `시작하기.bat` is enough.** `RUN.bat` opens the same home screen, and `INSTALL.bat` and `UNINSTALL.bat` are shortcuts to the install and removal screens.
+- Install / update and removal in the helper window run `INSTALL.bat` and `UNINSTALL.bat` behind the scenes, and the advanced menu opens `RUN.bat --classic`. So **do not delete or move** these files. `lib\open_dashboard.bat` is a part the bat files share; you never click it.
 - To add `--classic`, open **Command Prompt**, go to the kit folder, and type the line.
 - If the helper window cannot open (for example, no Edge or Chrome), the black window opens automatically.
 - To finish, click **[닫기]** (Close) or close the window. The background helper exits by itself. If a job is running it finishes first, except a **full upload, a build, or installing the project's parts**: closing the window stops those. Keep the window open while uploading.
@@ -218,7 +235,7 @@ Put a `netlify.toml` at the top of your website folder and the helper will also 
 
 `command` creates the finished files; `publish` is the folder they appear in. A build **runs that project's commands on your computer**, so choose **only folders you trust**.
 
-The helper runs **only the command written there**. Netlify's own build features (plugins, environment variables saved on your Netlify site) are not used. `redirects` and `headers` settings are applied when uploading.
+The helper runs **the command written there**. Before that, installing packages (`npm install`) can also run install scripts that come with the project. Netlify's own build features (plugins, environment variables saved on your Netlify site) are not used. `redirects` and `headers` settings are applied when uploading.
 
 **If server code sits inside the folder being uploaded**, the pages are uploaded **without** the function folders and settings files such as `package.json` and `netlify.toml` (functions go up only as functions). Anyone who knows the address can read the other files, so keep secrets out by using a separate publish folder such as `public`. A layout where the build writes its output beside the function code is not uploaded.
 
@@ -231,7 +248,7 @@ The helper runs **only the command written there**. Netlify's own build features
 1. Click **[내 사이트 올리기]** (Publish my site).
 2. In the "Browse for folder" window, choose the folder **that contains `index.html`**. If you cannot see the window, check the taskbar. If the folder has a build command in `netlify.toml`, a **confirmation screen showing what will run** appears first. Package installation and the build start only after you press **[실행하고 계속]** (Run and continue).
 3. On "어디에 올릴까요?" (Where to publish?), check the folder and file count.
-4. Choose the destination. For a new site, an address name is pre-filled; you can change it using lowercase letters, numbers, and `-`.
+4. Choose the destination. For a new site, an address name is pre-filled; you can change it using lowercase letters, numbers, and `-`. If you uploaded this folder before, that site is pre-selected and marked **"(이 폴더가 올라갔던 사이트)"** (the site this folder went to). A link record inside the folder (`.netlify`) wins when it points to a site in your account; when it points to a site your account does not have (for example a folder received from someone else), the helper uses the site it remembers.
 5. Click **[미리보기로 올리기]** (Upload as preview) first and check the result.
 6. If it looks right, click **[이 내용으로 진짜 공개]** (Publish this for real).
 
@@ -255,7 +272,7 @@ The helper runs **only the command written there**. Netlify's own build features
 | A folder with a file that cannot be read | It cannot be checked | Close the program using that file, or choose another folder |
 | 0 files, or more than 20,000 | Cannot upload | Choose a folder with website files only |
 | The publish folder is outside the folder you chose | A different folder could be uploaded | Fix the settings |
-| A folder with server features or settings such as `base` or plugins | **Not blocked.** It asks first, because programs in the folder will run on your PC | If you trust it, press **[믿는 폴더예요, 계속]** |
+| A folder with server features or settings such as `base` or plugins | Usually not blocked; it **asks first**, because programs in the folder will run on your PC. It **is blocked** if server code sits inside the published folder and there is a `base`, build command, plugin or context setting, or the published folder is itself a code folder | If you trust it, press **[믿는 폴더예요, 계속]**. If blocked, move the pages into `public` and set `publish = "public"` in `netlify.toml` |
 | A folder that contains a junction or symbolic link | Other files on your PC could be uploaded with it | Move it out or replace it with real files |
 
 - Files with `password`, `secret`, `credential` or `service account` in their names, or ending in `.env`, `.sql`, `.sqlite`, `.db`, `.bak`, `.kdbx` or `.csv`, trigger a **warning**. If uploaded, others can see them, so check first. If such a file appears after the list was shown, publishing stops and tells you again.
@@ -314,7 +331,7 @@ Press **[내 컴퓨터에서 실행]**, choose your project folder, then choose 
 
 **You normally do not need this section.** Everything above works with buttons in the helper window. Below are the numbers in the backup **advanced menu (`RUN.bat --classic`)** and the commands they actually run. Type a number and press Enter. `0` exits.
 
-> **Caution.** The advanced menu runs commands **inside the kit folder**. Menus that act on the "current folder" (9 to 11 and 13 to 24) apply to the kit folder, not your website folder. Items 17 and 18 **upload the kit folder itself**, so they ask once more. Do work on your own site in the helper window.
+> **Caution.** The advanced menu runs commands **inside the kit folder**. Menus that act on the "current folder" (9 to 11 and 13 to 24) apply to the kit folder, not your website folder. Items 17 and 18 **upload the kit folder itself**, so they ask once more. **Typing `deploy` into item 26 (your own command) uploads the kit folder without asking.** Do work on your own site in the helper window.
 
 | No. | Command run | Meaning |
 |---|---|---|
@@ -336,7 +353,7 @@ Press **[내 컴퓨터에서 실행]**, choose your project folder, then choose 
 | 23 / 24 | `netlify open:site` / `netlify open:admin` | Open site / admin page |
 | 25 / 26 | `netlify help` / type your own | Help / any command |
 
-`시작하기.bat --classic` opens a Korean text guide (install, use, self-check, remove). Move with arrow keys and Enter, or type a number. Its deploy uploads only a copy that passed the same safety check as the helper window, and sends projects with builds or server features to the helper window.
+`시작하기.bat --classic` opens a Korean text guide (install, use, self-check, remove). Move with arrow keys and Enter, or type a number. Its deploy uploads only a copy that passed the same safety check as the helper window, and sends projects with builds or server features to the helper window. If the folder is already linked to a site, it **shows that site ID** before a real publish.
 
 ### 11.1 Deploying by command (developers and administrators)
 
@@ -376,11 +393,16 @@ Deploying from the black window does **not** apply the helper window's [safety c
 |---|---|
 | The Netlify tool (netlify-cli) | Your website files |
 | `%APPDATA%\netlify`, `%LOCALAPPDATA%\netlify`, `%USERPROFILE%\.netlify` | Node.js, npm |
+| The login key of the account you are logged in to (including one kept in Windows Credential Manager) | If you registered several accounts from a black window, **the keys of the other accounts** |
 | `%LOCALAPPDATA%\NetlifyOneClickKit` (when removed from the helper window) | Your published sites and Netlify account |
 
 - Removing from the black window (`--classic`) leaves `%LOCALAPPDATA%\NetlifyOneClickKit` in place.
 - To remove a published site, delete it yourself at <https://app.netlify.com>.
 - Finally, just delete the kit folder.
+- **If you have used more than one account,** run `netlify logout --all` in Command Prompt **before** removing.
+- To check that the login key is gone, open Start → "Credential Manager" → **Windows Credentials** and delete any entry left with `netlify-cli` in its name. If the log out step fails, the removal screen does not say so.
+- If a folder cannot be deleted, it does not say "done"; it tells you **"일부가 지워지지 않았어요"** (some items were not removed).
+- Environment variables you created yourself (such as `NETLIFY_AUTH_TOKEN`) remain.
 
 ## 13. Troubleshooting
 
@@ -399,7 +421,11 @@ Try **[문제 진단]** (Diagnosis) on the home screen first. **[자세히 보�
 | "올릴 파일을 복사하지 못했어요" (Could not copy the files) | Close programs that use the files, and check for very long paths and free disk space |
 | "다른 작업이 아직 진행 중이에요" (Another task is running) | Wait for the other helper window to finish |
 | "일부가 지워지지 않았어요" (Some items were not removed) | Close all other black windows and try again |
-| One step stays stuck for a very long time | There is no stop button yet. Restart the PC and run again |
+| An upload, install or build never finishes | These jobs have no time limit (only lookups such as login or lists give up after 3 minutes). Closing the window stops a **full upload, a build, or installing parts**. If it still says another task is running, restart the PC |
+| "업데이트하지 못했어요" (Update failed, black window) | Check the internet and try again |
+| Your site shows `Site not available` | The free credits may be used up. Check at <https://app.netlify.com> ([4.4](#44-cost-free-and-paid)) |
+| Build or local run misbehaves for a project on a network folder (starting with `\\`) | This setup has not been checked. Copy the project to a folder on your PC |
+| A new account cannot make its first upload, or you logged in but it says you are not | An older problem fixed on 2027-01-01. Download again with **Code → Download ZIP** |
 | Garbled text or broken menu in the black window | Remove symbols such as `&` from the kit folder path |
 
 ## 14. FAQ
@@ -440,6 +466,24 @@ Removal deletes only the Netlify tool and its settings. It does not touch websit
 You can use it freely if you follow the Apache License 2.0 conditions in [section 21](#21-legal-copyright-license-commercial-use). No trademark rights are included.
 </details>
 
+<details>
+<summary><b>Does every upload create a new site?</b></summary>
+
+For the same folder, the previous site is pre-selected. For a folder uploaded for the first time, or one you moved or renamed, **Create a new site** may be pre-selected. To use an existing site, pick it under **다른 내 사이트에 올리기** (Upload to another of my sites).
+</details>
+
+<details>
+<summary><b>Where is my login information stored?</b></summary>
+
+Only on your PC: in a settings file after logging in from the helper window, or in Windows Credential Manager after logging in from a black window ([18.3](#183-what-you-should-do)).
+</details>
+
+<details>
+<summary><b>May I use it at a company or for paid work?</b></summary>
+
+The kit allows it if you follow the Apache License 2.0. Netlify's service terms, and your rights to the text and photos you upload, are separate matters ([section 21](#21-legal-copyright-license-commercial-use)).
+</details>
+
 ## 15. File and document locations
 
 ```text
@@ -462,7 +506,7 @@ Kit folder
 ├─ sample-site
 │  └─ index.html         practice page
 ├─ images                README screenshots
-├─ tests\dashboard       automated tests (developers)
+├─ tests\dashboard       automated tests (developers; the kit works without them)
 ├─ README.md / README.en.md
 ├─ 사용설명서.md · .pdf / GUIDE.en.md · .pdf
 └─ LICENSE / NOTICE
@@ -532,7 +576,7 @@ flowchart TD
 |---|---|
 | 1 | The chosen folder is checked with the rules in [10.2](#102-when-the-helper-blocks-an-upload) |
 | 2 | If `netlify.toml` has a build command, the command is shown and, after your confirmation, packages are installed and that command is run. Secret key files and file count are checked again in the built output |
-| 3 | Create a new site or choose an existing one |
+| 3 | Create a new site or choose an existing one. A folder uploaded before has its site pre-selected |
 | 4 | Previewing before real publish is recommended. You can also publish for real right away |
 
 ## 17. How it works: architecture
@@ -542,7 +586,7 @@ flowchart TD
 The helper is a small program and a screen window on your PC; internet communication is mainly done by the Netlify tool.
 
 ```mermaid
-flowchart TD
+flowchart LR
   subgraph PC["My computer"]
     BAT["bat files"] --> OPEN["open_dashboard.bat"]
     OPEN --> SRV["Helper program dash_server.ps1"]
@@ -551,6 +595,8 @@ flowchart TD
     SRV --> MOD["Upload · manage · run dash_publish · manage · local"]
     SRV --> CLI["Netlify tool netlify-cli"]
     SRV --> SCR["INSTALL.bat / UNINSTALL.bat"]
+    SRV --> MEM["Remembered sites folders.json"]
+    CLI --> KEY["Login key: config.json or Credential Manager"]
   end
   subgraph NET["Internet"]
     NPM["npm registry"]
@@ -569,10 +615,20 @@ flowchart TD
 | `dashboard.html` | The screen with buttons, opened as an Edge (or Chrome) app window |
 | `dash_rules.ps1` | Only reads the folder and decides whether it may be uploaded |
 | `read_toml.mjs` | Reads `netlify.toml` with the same parser as the netlify tool, so the tool must be installed |
-| netlify-cli | Actually logs in, creates sites, uploads, manages and runs. A normal upload runs in a temporary folder; a trusted-folder upload and local runs happen in the folder you chose |
+| netlify-cli | Actually logs in, creates sites, uploads, manages and runs. A normal upload runs in a temporary folder; a trusted-folder upload and local runs act on the folder you chose |
 | `INSTALL.bat` / `UNINSTALL.bat` | Install and removal work |
+| `folders.json` | Remembers which folder went to which site (`%LOCALAPPDATA%\NetlifyOneClickKit`) |
+| Login key | Stored and read by netlify-cli. The kit keeps no copy of it |
 
 Communication not shown above: installing build packages contacts the npm registry. Installing Node.js with winget contacts winget's package source, diagnosis checks whether `api.netlify.com` (helper window) or `registry.npmjs.org` (black window) is reachable, and `INSTALL.bat` pings `registry.npmjs.org`.
+
+### 17.1 How it works: what a button press does
+
+1. The bat file starts the helper program, and the helper opens an Edge or Chrome window that looks like an app.
+2. When you press a button, the screen sends the helper only a **fixed task name** and the values you chose.
+3. The helper checks the values and runs the right program (netlify-cli, npm, winget, or the install and removal bat files).
+4. It reads the result and shows it in plain words. **[자세히 보기]** (Details) shows the actual log.
+5. Closing the window also ends the helper. A running job finishes first, except a **full upload, a build, or installing parts**, which stop at once.
 
 ## 18. Security and data flow
 
@@ -640,6 +696,7 @@ netlify --telemetry-disable
 | Screen protection | Only the intended script may run (CSP) |
 | Fixed tasks only | The screen cannot make it run arbitrary commands |
 | Log masking | Email addresses and tokens of the form `nf?_` are hidden in on-screen logs |
+| Raw logs removed | The tool's raw output files are deleted when a job ends or is stopped |
 | Minimal storage | The kit itself stores only which folder went to which site, and the practice site ID |
 
 The kit's code has no feature that sends information to its author.
@@ -649,7 +706,16 @@ The kit's code has no feature that sends information to its author.
 - `config.json` may contain your login key **as is**. Never send it to anyone or show it on screen.
 - On a shared PC, **[로그아웃]** (Log out) when you finish.
 - Make sure the folder you upload has no personal data, passwords, or private material.
-- When run, the kit removes the "downloaded from the internet" block on files in its own folder and runs its scripts with a PowerShell execution policy bypass (`-ExecutionPolicy Bypass`). On a company PC, check with your administrator.
+- When run, the kit removes the "downloaded from the internet" block **only from its own files** (the four bat files and the `lib` folder) and runs its scripts with a PowerShell execution policy bypass (`-ExecutionPolicy Bypass`). On a company PC, check with your administrator.
+
+### 18.4 Known limits
+
+| Limit | Details |
+|---|---|
+| No time limit | If the network drops, an upload, install or build can wait forever |
+| Secret check | It looks at file names and types, so it **cannot find secrets written inside files** |
+| Running on your computer | Other devices on the same Wi-Fi can connect, and the tool may add a line to `.gitignore` |
+| Scope of checking | Development tests used a fake Netlify. **Login and upload with a real Netlify account have not been checked yet.** Neither have real credential storage, installation on a new PC without Node.js, or Windows 10. Start with the practice upload |
 
 ## 19. For developers and administrators: test, build, distribute
 
@@ -665,23 +731,69 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\dashboard\run.ps1
 - Fake netlify-cli, npm, and winget are used, so no account or real deploy is needed. The config-file tests do use the parser of the installed netlify-cli, so it must be installed first.
 - Do not run two at once (they share a job lock).
 - Four old/new black-window comparisons in `launcher` run only inside a Git repository.
+- To test the real netlify-cli against a fake Netlify server on your PC, add `realcli` at the end. netlify-cli must be installed; no account is needed. It takes more than 10 minutes and is not part of the default run.
+
+Results on Windows 11, 2027-01-01:
+
+| Suite | What it covers | Passed / failed |
+|---|---|---|
+| `rules` | Which folders may be uploaded | 118 / 0 |
+| `server` | Helper program | 154 / 0 |
+| `launcher` | bat files and black window | 21 / 0 |
+| `ui` | Screens (Edge) | 86 / 0 |
+| `realcli` | Real tool + fake server | 173 / 0 |
 
 ### 19.2 Build, lint, type check
 
-There is no build step, and no `package.json`, lint, or type-check configuration.
+There is no build step, and the repository has no `package.json`, lint, or type-check configuration. For the 2027-01-01 check, ESLint and PSScriptAnalyzer were installed temporarily and reported **0 errors** (warnings remain).
 
 ### 19.3 Distribution
 
-- Download the ZIP from GitHub [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases), or the repository ZIP.
+- The newest content is the **repository ZIP** (Code → Download ZIP). A ZIP under [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) is frozen at that point.
+- There is no automatic check (CI). Tests, pull requests, merges and releases are run by a person.
 - File encoding rules: `INSTALL/RUN/UNINSTALL.bat` are CP949 + CRLF, `시작하기.bat` and `lib\open_dashboard.bat` are ASCII + CRLF, `.ps1` files are UTF-8 (BOM) + CRLF. If an editor changes these, the black window can misbehave.
-- Shape of the upload command: `netlify deploy --site <id> --no-build --dir <temporary folder>\site --json` (add `--functions` when there are functions, `--prod` for real publish). It runs in the temporary folder. A trusted-folder project runs `netlify deploy --site <id> --json` in the chosen folder.
+- Shape of the upload command: `netlify deploy --site <id> --no-build --dir <temporary folder>\site --json` (add `--functions` when there are functions, `--prod` for real publish). It runs in the temporary folder. A trusted-folder project runs `netlify deploy --site <id> --json`, adding `--dir`, `--functions`, `--no-build` or `--prod` as needed. With no `.git` folder in or above the chosen folder, it runs from the parent folder with `--cwd <chosen folder>`.
+
+### Figure 5. How a fix reaches users (developers and administrators)
+
+The actual order from changing the code to what users download.
+
+```mermaid
+flowchart LR
+  A["Change the code"] --> B["Run the automated tests"]
+  B -->|"fail"| A
+  B -->|"pass"| C["Pull request"]
+  C --> D["Merge into main"]
+  D --> E["Included in the repository ZIP"]
+  D -->|"when decided separately"| F["Publish a new version under Releases"]
+```
+
+| Step | Explanation |
+|---|---|
+| 1 | Change the code and run the `run.ps1` tests. If they fail, fix again |
+| 2 | When they pass, open a pull request (a request to review the change) and merge it into `main` |
+| 3 | After the merge, **Code → Download ZIP** includes it at once |
+| 4 | A new Releases version is made by a separate decision. Until then, Releases holds the older version |
 
 ## 20. Update history
 
-Compiled from the Git commit history and the current folder's work. Click to expand.
+Compiled from Git commits, pull requests and releases. Click to expand. The only version published under Releases is `v1.0.0`.
 
 <details open>
-<summary><b>2027-01-01 · Everything from the helper window</b></summary>
+<summary><b>2027-01-01 · Fixes from the pre-release check (PR #7)</b></summary>
+
+- Fixed: a newly registered account (no sites) could not make its first upload
+- Fixed: after logging in from a black window the kit said you were not logged in
+- Fixed: an old link record in a folder caused a new site on every upload
+- Fixed: a failed removal or update was shown as done
+- Fixed: `%` and `^` in a setting value were changed when saved from the black-window menu
+- Fixed: the download block was also lifted from unrelated files beside the kit; raw job logs stayed in the temporary folder after closing the window
+- Added: the black-window guide shows the destination site ID before a real publish
+- Documents: where the login is stored; broken links in the PDFs
+</details>
+
+<details>
+<summary><b>2027-01-01 · Everything from the helper window (PR #6)</b></summary>
 
 - Added: uploading projects with server features, running on your computer (preview server, build, functions), managing sites (environment variables, deploy history, functions, logs, empty site), logging in with another account
 - Fixed: the helper window could be hidden behind Edge extension "welcome" tabs
@@ -690,7 +802,7 @@ Compiled from the Git commit history and the current folder's work. Click to exp
 </details>
 
 <details>
-<summary><b>2026-12-25 · v1.0.0 security fix</b></summary>
+<summary><b>2026-12-25 · v1.0.0 security fix (PR #3 to #5)</b></summary>
 
 - Fixed: choosing a folder made by someone else could run a program inside it, or upload other files from your PC. The netlify tool no longer runs in the chosen folder, and only copies of the checked files are uploaded
 - Changed behaviour: a build runs exactly the command shown on screen (no plugins, no site environment variables). Projects with server features use the advanced menu. Folders containing links are not uploaded
@@ -698,7 +810,7 @@ Compiled from the Git commit history and the current folder's work. Click to exp
 </details>
 
 <details>
-<summary><b>2026-12-25 · Helper window</b></summary>
+<summary><b>2026-12-25 · Helper window (PR #2)</b></summary>
 
 - Added the **helper window** that opens from the bat files (install, login, upload, list, diagnosis, removal)
 - Added the folder safety check before upload
@@ -735,6 +847,7 @@ Compiled from the Git commit history and the current folder's work. Click to exp
 - **Copyright 2026 SoDam AI Studio**
 - Full text: [LICENSE](./LICENSE) · Notices: [NOTICE](./NOTICE) · Official: <https://www.apache.org/licenses/LICENSE-2.0>
 - **Covers:** code, documents, the helper window screen and icon, the practice page, test files, and README screenshots made by SoDam AI Studio.
+- **Rights status:** this is not a fork, and the commit history shows no outside contributors. Code and documents were written with help from an AI tool (Claude Code), as marked in the commit history. How far copyright protects AI-generated parts **needs legal confirmation**.
 - **Does not cover:** the third-party programs, services, fonts, and trademarks in 21.3 and 21.6, and the websites you upload.
 
 ### 21.2 What you may do and what you must keep
@@ -771,29 +884,31 @@ The items below are **not included** in the kit. Your PC downloads them from the
 | Edge / Chrome, PowerShell 5.1 | Microsoft / Google | Each product's terms | Windows or each distributor |
 | Netlify service | Netlify, Inc. | Terms in 21.4 | <https://www.netlify.com> |
 
-- The licenses of the many sub-packages installed with netlify-cli were **not reviewed**. Review them first if you redistribute the installed result (`node_modules`).
-- **Fonts:** the helper window uses fonts already on your PC (Segoe UI, Malgun Gothic). The manual PDFs in the folder contain parts of these fonts and of Consolas. Font rights belong to their owners; the conditions for commercial redistribution of the PDFs **need to be confirmed**.
+- Sub-packages installed with netlify-cli: on 2027-01-01 the licenses declared by the **846** packages of a netlify-cli 27.33.0 installation were counted automatically (this is not a legal review). MIT 712 · ISC 42 · Apache-2.0 36 · BSD 2/3-clause 27 · BlueOak 14 · other 15.
+- Those that need a closer look: `@img/sharp-win32-x64` and `@img/sharp-wasm32` (include LGPL-3.0-or-later), `postcss-values-parser` (MPL-2.0), `@netlify/redirect-matcher` (declares `UNLICENSED`), `callsite` and `precond` (no license declared).
+- The kit **does not bundle** these packages. If you redistribute the installed result (`node_modules`), check and follow each license.
+- **Fonts:** the helper window uses fonts already on your PC (Segoe UI, Malgun Gothic). The manual PDFs in the folder contain parts of these fonts and of Consolas. All three fonts are marked "editable embedding". The [Microsoft font FAQ](https://learn.microsoft.com/typography/fonts/font-faq) allows embedding them in documents according to that mark and says there are generally no special restrictions on distributing such documents (except documents made with software licensed only for home, student, or non-commercial use). **You may not extract or separately distribute the font files.**
 - The screenshots are of this kit's own screens with made-up data.
 
 ### 21.4 When you use the Netlify service
 
 The kit's license does not give you the right to use the Netlify service. Creating an account or using the service means agreeing to:
 
-- [Self-Serve Subscription Agreement](https://www.netlify.com/pdf/self-serve-subscription-agreement.pdf) (revision of 2026-12-11 checked)
-- [Acceptable Use Policy](https://www.netlify.com/legal/acceptable-use-policy/)
-- [Privacy Statement](https://www.netlify.com/privacy/)
+- [Self-Serve Subscription Agreement](https://www.netlify.com/pdf/self-serve-subscription-agreement.pdf) (revision of 2026-12-11)
+- [Acceptable Use Policy](https://www.netlify.com/legal/acceptable-use-policy/) (revised 2026-11-04)
+- [Privacy Statement](https://www.netlify.com/privacy/) (revised 2026-12-17)
 
-Key points checked on 2026-12-25:
+Key points checked on 2027-01-01:
 
 | Item | Details |
 |---|---|
-| Age | At least 13. May be higher in your country |
+| Age | At least 13. May be higher in your country, and some AI features may be limited to 18 and over |
 | Commercial use | Building and hosting your own or a client's site is allowed. Reselling Netlify itself as a hosting product is not |
-| Rights to uploaded content | Yours. Netlify receives the permission needed to provide the service |
-| Forbidden content | Unlawful, rights-infringing, privacy-violating, malware, spam, impersonation, fraud, etc. |
-| Free plan | No warranty or service level commitment; Netlify may suspend or remove sites |
+| Rights to uploaded content | Yours. Netlify receives permission to use it for providing, securing, supporting and customizing the service, improving it with anonymized statistics, complying with law and the like, and states it will not use your content to train AI without your opt-in |
+| Forbidden content | Unlawful, rights-infringing, privacy-violating, malware, spam, impersonation, fraud, file storage or media streaming unrelated to a site, handling card numbers yourself (use a payment provider's own payment form), storing health data without a separate agreement, etc. |
+| Free plan | No warranty or service level commitment; Netlify may suspend or remove sites, or change the free tier, **at any time, even without notice** (it says it will try to give advance notice before removing a site where practical) |
 | Backups | Your responsibility |
-| Governing law | Law of California, USA |
+| Governing law and courts | Law of California, USA; courts in San Francisco County |
 
 ### 21.5 Responsibility for what you upload
 
@@ -806,7 +921,7 @@ Key points checked on 2026-12-25:
 
 - **Netlify** is a trademark of Netlify, Inc. **Node.js** is a trademark of the OpenJS Foundation. Windows, Edge, Chrome, and other names belong to their owners.
 - This kit has no affiliation, sponsorship, or endorsement from any of them.
-- How far you may use the "Netlify" name or logo in a product name or advertising **needs to be confirmed**. See the [Netlify brand page](https://www.netlify.com/press/) and ask Netlify if needed.
+- How far you may use the "Netlify" name or logo in a product name or advertising **needs to be confirmed**. The [Netlify brand page](https://www.netlify.com/press/) and [brand guidelines](https://www.netlify.com/pdf/netlify-brand-guidelines.pdf) say not to alter the logo and to follow the usage rules. On 2027-01-01 neither said whether another product may use "Netlify" in its **name**. Ask Netlify if needed.
 
 ### 21.7 No warranty
 
@@ -814,9 +929,9 @@ This kit is provided **AS IS** without any warranty. Deploy results, charges, da
 
 ## 22. If a diagram shows only as text
 
-The figures in sections 16 to 18 are written in **Mermaid**.
+The five figures in sections 16 to 19 are written in **Mermaid**.
 
-- **Checked environment:** all four figures were confirmed to draw with Mermaid 11.17.2 in Microsoft Edge on Windows, and on the GitHub page (2026-12-25). They have not yet been checked in other editors.
+- **Checked environment:** all five figures (Korean and English) were drawn with Mermaid 11.17.2 in Microsoft Edge on Windows (2027-01-01). The revised figures have not yet been checked on the GitHub page or in other editors.
 
 - GitHub [officially supports](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams) Mermaid inside Markdown.
 - Some editors and viewers show the raw text, such as `flowchart TD`. In that case, view it on the GitHub page or use an editor that supports Mermaid.
