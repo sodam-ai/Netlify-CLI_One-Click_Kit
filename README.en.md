@@ -712,7 +712,7 @@ Results on Windows 11, 2027-01-01:
 |---|---|---|
 | `rules` | Which folders may be uploaded | 159 / 0 |
 | `server` | The helper program | 154 / 0 |
-| `launcher` | The launcher and the install and removal script | 21 / 0 |
+| `launcher` | The launcher and the install and removal script | 22 / 0 |
 | `ui` | Screens (Edge) | 86 / 0 |
 | `realcli` | Real tool + fake server | 173 / 0 |
 
@@ -759,6 +759,7 @@ Compiled from Git commits, pull requests and releases. Click to expand. The vers
 - Removed: the Korean black-window guide (`lib\start.ps1`) and the 26-item advanced menu. Every feature is in the helper window
 - Changed: if the window cannot open, the kit **shows why** and records it instead of opening a black-window menu
 - Install and removal moved to `lib\setup.ps1`
+- Security: during install and removal, a program of the same name (such as `node`) lying in the working folder can no longer run instead of the installed one
 </details>
 
 <details>

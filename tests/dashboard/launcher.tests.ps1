@@ -35,6 +35,7 @@ if "%1"=="-v" echo 11.0.0& exit /b 0
 if "%1"=="config" echo %npm_config_prefix%& exit /b 0
 if "%1"=="cache" exit /b 0
 if "%1"=="uninstall" goto :UN
+call node -v >nul 2>&1
 if exist "%KIT_FAKE_NPMFAIL%" echo npm ERR boom& exit /b 1
 > "%npm_config_prefix%\netlify.cmd" echo @echo netlify-cli/27.33.0
 echo added
@@ -54,6 +55,8 @@ $set = @{
   USERPROFILE = (MkDir2 (Join-Path $tmp 'profile')); npm_config_prefix = $prefix; TEMP = (MkDir2 (Join-Path $tmp 'temp'))
   PATH = "$fakebin;$prefix;$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
   KIT_BROWSER = 'none'; KIT_NO_FRESH_PATH = '1'; KIT_DATA_DIR = (Join-Path $tmp 'data'); KIT_NODEVER_FILE = $nodeVer
+  # a double click has no such setting; a developer shell may, and it would hide a planted program
+  NoDefaultCurrentDirectoryInExePath = $null
   KIT_FAKE_NPMFAIL = (Join-Path $tmp 'npmfail')
 }
 foreach ($k in $set.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $set[$k]) }
@@ -139,6 +142,14 @@ try {
   Remove-Item -LiteralPath $env:KIT_FAKE_NPMFAIL -Force
   $r = Run-Setup @('-Action', 'install')
   Check 'install: 22.13 installs and verifies (0)' { $r.code -eq 0 -and (Test-Path -LiteralPath $cli) -and $r.text -match 'ALL DONE' }
+
+  # cmd looks in the working folder before PATH: a stray node.cmd next to the kit must not be run
+  $planted = Join-Path $tmp 'planted.log'
+  [IO.File]::WriteAllText((Join-Path $kit 'node.cmd'), "@echo x> `"$planted`"`r`n", [Text.Encoding]::Default)
+  Push-Location -LiteralPath $kit
+  try { $r = Run-Setup @('-Action', 'install') } finally { Pop-Location }
+  Check 'install: a node.cmd lying in the working folder is not run' { $r.code -eq 0 -and -not (Test-Path -LiteralPath $planted) }
+  Remove-Item -LiteralPath (Join-Path $kit 'node.cmd') -Force
 
   $login = Join-Path $env:APPDATA 'netlify\Config\config.json'
   [void](MkDir2 (Split-Path -Parent $login)); [IO.File]::WriteAllText($login, '{}')

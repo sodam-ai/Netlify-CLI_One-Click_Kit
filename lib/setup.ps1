@@ -6,6 +6,9 @@ param(
   [string]$Answer = ''
 )
 $ErrorActionPreference = 'Continue'
+# npm.cmd and netlify.cmd start "node" by name, and cmd would take one lying in the working folder
+# (the kit may sit in Downloads) before the installed one
+$env:NoDefaultCurrentDirectoryInExePath = '1'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
 
 function Find-Program([string]$name) {

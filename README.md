@@ -712,7 +712,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\dashboard\run.ps1
 |---|---|---|
 | `rules` | 올려도 되는 폴더 규칙 | 159 / 0 |
 | `server` | 도우미 프로그램 | 154 / 0 |
-| `launcher` | 실행 파일, 설치·제거 스크립트 | 21 / 0 |
+| `launcher` | 실행 파일, 설치·제거 스크립트 | 22 / 0 |
 | `ui` | 화면 (Edge) | 86 / 0 |
 | `realcli` | 실제 도구 + 가짜 서버 | 173 / 0 |
 
@@ -759,6 +759,7 @@ Git 커밋, Pull Request, Release 기록을 기준으로 정리했습니다. 눌
 - 없앤 기능: 검은 창 한국어 안내판(`lib\start.ps1`)과 26가지 고급 메뉴. 모든 기능은 도우미 창에 있습니다
 - 바뀐 동작: 창을 열 수 없으면 검은 창 메뉴 대신 **이유를 보여 주고** 파일에 남깁니다
 - 설치·제거는 `lib\setup.ps1` 로 옮겼습니다
+- 보안: 설치·제거 때 작업 폴더에 섞인 같은 이름의 프로그램(`node` 등)이 먼저 실행될 수 있던 문제를 막았습니다
 </details>
 
 <details>
