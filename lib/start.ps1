@@ -11,8 +11,6 @@ $LibDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Root   = Split-Path -Parent $LibDir
 Set-Location $Root
 
-# 다운로드 차단(Mark of the Web) 자동 해제 - 받은 파일이 윈도우에 막히지 않게
-try { Get-ChildItem -LiteralPath $Root -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch {}
 
 function Has-Command([string]$name) {
     $c = Get-Command $name -ErrorAction SilentlyContinue
@@ -27,7 +25,8 @@ function Get-NfVersion {
 
 # 로그인 여부는 설정 파일로 빠르게(오프라인) 판단합니다. (정확한 확인은 '로그인 상태 확인' 메뉴)
 # Netlify 설정 위치: %APPDATA%\netlify\Config\config.json
-#   - 로그인되면 userId 와 users.<id>.auth.token 이 채워집니다.
+#   - 로그인되면 userId 와 users.<id>.auth 가 채워집니다. 검은 창에서 로그인하면 토큰은
+#     이 파일이 아니라 Windows 자격 증명 관리자에 보관되므로 token 이 없을 수 있습니다.
 function Is-LoggedIn {
     $cfg = Join-Path $env:APPDATA 'netlify\Config\config.json'
     if (-not (Test-Path $cfg)) { return $false }
@@ -37,11 +36,11 @@ function Is-LoggedIn {
         $o = $txt | ConvertFrom-Json
         if ($o.userId -and $o.users) {
             $u = $o.users.($o.userId)
-            if ($u -and $u.auth -and $u.auth.token) { return $true }
+            if ($u -and $u.auth) { return $true }
         }
         return $false
     } catch {
-        if (($txt -match '"userId"\s*:\s*"[^"]+"') -and ($txt -match '"token"\s*:\s*"[^"]+"')) { return $true }
+        if (($txt -match '"userId"\s*:\s*"[^"]+"') -and ($txt -match '"auth"\s*:')) { return $true }
         return $false
     }
 }
@@ -131,6 +130,8 @@ function Show-Menu {
 #  (netlify 는 고른 폴더 안에서 실행하지 않습니다)
 # ---------------------------------------------------------------------
 . (Join-Path $LibDir 'dash_rules.ps1')
+# 다운로드 차단(Mark of the Web) 자동 해제 - 키트 자신의 파일만
+Unblock-Kit $Root
 
 # 배포할 폴더 묻기. 취소하면 $null
 function Read-DeployTarget {
@@ -205,6 +206,11 @@ function Invoke-Deploy {
         Write-Host ''
         Write-Host '  *** 주의: 진짜 공개 배포 ***' -ForegroundColor Red
         Write-Host '  지금 폴더의 내용이 인터넷에 공개되어 방문자가 바로 보게 됩니다.' -ForegroundColor Yellow
+        $linked = [string](Get-LinkedSiteId (Get-FullDir $target))
+        if ($linked) {
+            Write-Host ('  이 폴더에 연결된 사이트 번호: {0}' -f $linked) -ForegroundColor Yellow
+            Write-Host '  다른 사이트의 폴더를 복사해 온 것이라면 YES 를 넣지 마세요. 그 사이트가 바뀝니다.' -ForegroundColor Yellow
+        }
         if ((Read-Host '  정말 공개하려면 대문자로 YES 를 입력하세요') -cne 'YES') { Write-Host '  취소했습니다.' -ForegroundColor Gray; Pause-Key; return }
     }
     $stage = New-ClassicStage $target

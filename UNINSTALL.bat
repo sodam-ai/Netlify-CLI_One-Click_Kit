@@ -135,6 +135,7 @@ if not "!CONFIRM!"=="YES" goto :CANCELLED
 :DO_REMOVE
 REM Tally what we remove
 set "REMOVED_COUNT=0"
+set "LEFT="
 
 echo.
 echo --------------------------------------------------
@@ -186,6 +187,7 @@ goto :STEP4_PRE
 :REMOVE_A_FAIL
 echo               Could not remove: !DIR_A!
 echo               (You can delete it by hand later.)
+set "LEFT=1"
 
 :STEP4_PRE
 echo.
@@ -207,6 +209,7 @@ goto :STEP4B
 :REMOVE_B_FAIL
 echo               Could not remove: !DIR_B!
 echo               (You can delete it by hand later.)
+set "LEFT=1"
 
 :STEP4B
 set "DIR_C=%USERPROFILE%\.netlify"
@@ -224,6 +227,7 @@ goto :STEP5
 :REMOVE_C_FAIL
 echo               Could not remove: !DIR_C!
 echo               (You can delete it by hand later.)
+set "LEFT=1"
 
 :STEP5
 echo.
@@ -238,6 +242,7 @@ if defined NPM_PREFIX set "PATH=!NPM_PREFIX!;!PATH!"
 
 where netlify >nul 2>&1
 if %errorlevel%==0 goto :STILL_THERE
+if defined LEFT goto :LEFT_BEHIND
 echo               The netlify command is gone [OK]
 
 echo.
@@ -268,6 +273,13 @@ echo.
 if not defined KIT_GUI pause
 exit /b 1
 
+
+:LEFT_BEHIND
+echo               [WARNING] Some folders could not be removed. Login data may remain.
+echo               지우지 못한 폴더가 있어요. 다른 검은 창을 모두 닫고 다시 실행해 주세요.
+echo.
+if not defined KIT_GUI pause
+exit /b 1
 
 :CANCELLED
 cls

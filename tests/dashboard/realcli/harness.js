@@ -38,7 +38,8 @@ function answer(method, p, url) {
   if (/integrations/.test(p)) return [];
   if (p === '/user') return { id: 'u1', full_name: 'Tester', email: 'tester@example.com' };
   if (p === '/accounts' || p === '/accounts/team1') return [{ id: 'acc1', slug: 'team1', name: 'Team One', type_slug: 'free' }];
-  if (p === '/sites') return [SITE];
+  if (p === '/sites') return answer.noSites ? [] : [SITE];
+  if (method === 'POST' && (p === '/team1/sites' || p === '/accounts/team1/sites')) return SITE;
   if (p === '/sites/s1') return SITE;
   if (/^\/accounts\/[^/]+\/env$/.test(p) && method === 'GET') return envVars(url);
   if (p === '/sites/s1/deploys') return method === 'GET' ? [DEPLOY] : { ...DEPLOY, state: 'preparing' };
@@ -155,4 +156,7 @@ async function stop(ctx) {
   try { fs.rmSync(ctx.tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch (e) { console.log('note: left behind ' + ctx.tmp); }
 }
 
-module.exports = { start, stop, cli, sleep };
+// a brand new account: the site list is empty until something is made
+const noSites = (on) => { answer.noSites = on; };
+
+module.exports = { start, stop, cli, sleep, noSites };
