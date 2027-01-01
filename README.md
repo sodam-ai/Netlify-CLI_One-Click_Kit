@@ -943,7 +943,7 @@ Git 커밋, Pull Request, Release 기록을 기준으로 정리했습니다. 눌
 
 16~19장의 그림 5개는 **Mermaid** 라는 방식으로 적혀 있습니다.
 
-- **확인한 환경:** 윈도우의 Microsoft Edge에서 Mermaid 11.17.2로 5개 그림(한국어·영어 각각)이 모두 그려지는 것을 확인했습니다(2027-01-01). GitHub 화면에서도 5개가 모두 그려지는 것을 확인했습니다(그림 2에 확인 단계를 더하기 전 기준). 다른 편집기에서는 확인하지 않았습니다.
+- **확인한 환경:** 윈도우의 Microsoft Edge에서 Mermaid 11.17.2로 5개 그림(한국어·영어 각각)이 모두 그려지는 것을 확인했습니다(2027-01-01). GitHub 화면에서도 5개가 모두 그려지는 것을 확인했습니다. 다른 편집기에서는 확인하지 않았습니다.
 
 - GitHub는 Markdown 안의 Mermaid 표시를 [공식 지원](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams)합니다.
 - 일부 편집기와 뷰어에서는 `flowchart TD` 같은 글자가 그대로 보일 수 있습니다. 이때는 GitHub 페이지에서 보거나, Mermaid를 지원하는 편집기를 쓰세요.
