@@ -28,7 +28,7 @@ function Find-ConfigReader {
 }
 
 # What netlify.toml says about building. It decides what may run on this PC, so netlify's own
-# reader is used; a file that cannot be read this way is "not simple" and goes to the advanced menu.
+# reader is used; a file that cannot be read this way is "not simple" and is not uploaded as a plain site.
 function Get-TomlBuild([string]$Dir) {
   $r = @{ has = $false; simple = $true; netlifyOnly = $false; publish = ''; command = ''; rules = ''; base = ''; codeDirs = @(); otherPublish = @(); devPublish = @(); bases = @(); read = $false; unread = $false }
   $f = Join-Path $Dir 'netlify.toml'
@@ -92,7 +92,7 @@ function Get-BaseProblem([string]$full, $toml) {
 # The "downloaded from the internet" block is lifted from the kit's own files only: the kit may sit
 # directly in Downloads or on the Desktop, and the other files there must keep their warning
 function Unblock-Kit([string]$Kit) {
-  $own = @('INSTALL.bat', 'RUN.bat', 'UNINSTALL.bat', '시작하기.bat') | ForEach-Object { Join-Path $Kit $_ } | Where-Object { Test-Path -LiteralPath $_ }
+  $own = @('시작하기.bat') | ForEach-Object { Join-Path $Kit $_ } | Where-Object { Test-Path -LiteralPath $_ }
   $own = @($own) + @(Get-ChildItem -LiteralPath (Join-Path $Kit 'lib') -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
   try { Unblock-File -LiteralPath $own -ErrorAction SilentlyContinue } catch {}
 }

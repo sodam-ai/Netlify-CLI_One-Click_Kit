@@ -426,26 +426,6 @@ try {
   [IO.File]::AppendAllText($log, ("request line`r`n" * 4000))
   Check 'the running address stays after much output' { (Get-LocalState).url -eq 'http://localhost:8888' }
 
-  # --- the black window's upload uses the same rules ---
-  $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'lib\start.ps1'), [ref]$null, [ref]$null)
-  foreach ($n in @('New-ClassicStage', 'Publish-ClassicStage')) {
-    $fn = $ast.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $n }.GetNewClosure(), $true)
-    . ([scriptblock]::Create($fn.Extent.Text))
-  }
-  $Root = $kit
-  function netlify { $script:seen = @{ args = @($args); cwd = (Get-Location).Path } }
-  Put 'classic\index.html'; Put 'classic\.env' 'A=1'; Put 'classic\.netlify\state.json' '{"siteId":"abc-123"}'
-  $stage = New-ClassicStage (At 'classic')
-  Check 'classic upload copies only what may go up' { $stage -and (Test-Path -LiteralPath (Join-Path $stage.site 'index.html')) -and -not (Test-Path -LiteralPath (Join-Path $stage.site '.env')) }
-  Publish-ClassicStage $stage (At 'classic') $false
-  Check 'classic upload runs netlify in the copy, on the linked site, as a preview' { $script:seen.cwd -eq $stage.root -and ($script:seen.args -join ' ') -eq ('deploy --no-build --dir ' + $stage.site + ' --site abc-123') }
-  Publish-ClassicStage $stage (At 'classic') $true
-  Check 'classic publish adds --prod only when asked' { $script:seen.args -contains '--prod' }
-  Remove-UploadStage $stage.root
-  Put 'classickey\index.html'; Put 'classickey\server.pem'
-  Check 'classic upload refuses a key file' { -not (New-ClassicStage (At 'classickey')) }
-  Put 'classicfull\index.html'; Put 'classicfull\package.json' '{}'; Put 'classicfull\netlify\functions\a.js'
-  Check 'classic upload sends server projects to the window' { -not (New-ClassicStage (At 'classicfull')) }
 } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 
 Write-Host "rules: $($script:pass) passed, $($script:fail) failed"

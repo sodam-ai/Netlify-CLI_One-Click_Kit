@@ -23,7 +23,6 @@ function world(label) {
   const put = (file, text = 'x') => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
   const kit = dir('kit');
   for (const n of ['lib', 'sample-site']) fs.cpSync(path.join(root, n), path.join(kit, n), { recursive: true });
-  for (const n of ['INSTALL.bat', 'UNINSTALL.bat', 'RUN.bat']) fs.copyFileSync(path.join(root, n), path.join(kit, n));
   const prefix = dir('prefix'), fakebin = dir('fakebin'), nodehome = dir('nodehome');
   const cli = path.join(prefix, 'node_modules', 'netlify-cli', 'bin', 'run.js');
   const npm = ['@echo off', 'if "%1"=="-v" echo 11.0.0& exit /b 0', 'if "%1"=="config" echo %npm_config_prefix%& exit /b 0',

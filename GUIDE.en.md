@@ -57,19 +57,19 @@ Double-click `시작하기.bat` and an **app-like window** opens.
   [  처음이라면: 연습으로 올려 보기  (Practice upload) ]
 
   [Manage my sites] [Run on my computer] [Install/Update] [Diagnose]
-  [Guide] [Advanced menu (black window)] [Uninstall] [Another account] [Log out]
+  [Guide] [Uninstall] [Another account] [Log out]
 ```
 
 - **There is nothing to type.** You only press buttons.
 - A small black window may show on the taskbar for a moment while it starts. That is normal.
-- If the window cannot open on your PC, the **old black-window menu** opens instead.
+- If the window cannot open, the black window **stays open and shows why.** (See section 12.)
 
 ---
 
 ## 3. Prerequisites & required programs
 
 ### What you prepare
-1. **Windows 10 or 11** — Windows only.
+1. **Windows 10 or 11** — Windows only. Microsoft Edge (or Chrome), used to open the window, ships with Windows 11.
 2. **Internet connection** — for install, login and upload.
 3. **A Netlify account (free)** — you can create it on the login page.
 
@@ -95,28 +95,24 @@ Windows sometimes **locks** files downloaded from the internet. Just unblock the
 
 ## 5. How to install (one-time)
 
-1. Double-click **`시작하기.bat`** (or `INSTALL.bat`).
+1. Double-click **`시작하기.bat`**.
 2. The window installs by itself. **1–3 minutes** (longer on slow internet). Do not close it.
 3. When it finishes, the **login page opens in your browser by itself** (section 7).
 
 - Installing netlify-cli needs **no administrator prompt**. Only a new Node.js install may ask.
-- Open `INSTALL.bat` again, or press **[설치 · 업데이트]** (Install/Update), to get the latest version.
+- Press **[설치 · 업데이트]** (Install/Update) in the window to get the latest version.
 - If it fails, the window shows details and a **[다시 시도]** (Try again) button. See section 12.
 
 ---
 
 ## 6. How to run · how to choose menu items
 
-| File you double-click | What opens |
-|---|---|
-| `시작하기.bat` · `RUN.bat` | Home screen of the window |
-| `INSTALL.bat` | The window, starting with install/update |
-| `UNINSTALL.bat` | The window, on the uninstall screen |
+Double-click `시작하기.bat` to open the home screen of the window. **It is the only file you run.** Install / update and removal are buttons inside the window.
 
 - Click with the mouse, or move with **Tab** and press **Enter**.
 - To finish: **[닫기]** (Close) at the top right, or the window's X.
 
-**The old black windows (26-item English menu, a backup):** installing, publishing, running and managing all work in the helper window. Use a black window only if the window does not open or you want to type commands: the **[고급 메뉴]** (Advanced menu) button, or `RUN.bat --classic`, `INSTALL.bat --classic`, `UNINSTALL.bat --classic`; the Korean black menu is `시작하기.bat --classic`. The English full menu runs commands **in the kit folder**.
+> The older `INSTALL.bat`, `RUN.bat`, `UNINSTALL.bat` and the black-window menus are gone. Extract to a new folder instead of copying over an old version.
 
 **How it works:** the window talks to a small program that runs **only on your PC** (127.0.0.1). That program runs the `netlify` commands for you, and stops when you close the window.
 
@@ -205,7 +201,7 @@ double-click 시작하기.bat
 
 ## 11. How to uninstall
 
-1. Double-click **`UNINSTALL.bat`** (or press **[지우기]** in the window).
+1. Double-click **`시작하기.bat`** and press **[지우기]** (Remove) on the home screen. If a login screen appears first, press **[나중에 하기]** (Later).
 2. Read the list and press **[지우기]** (Remove). Done.
 
 **Removed:** netlify-cli, login and settings, the list of sites the window remembered.
@@ -225,14 +221,15 @@ double-click 시작하기.bat
 | Node.js 가 먼저 필요해요 | **[설치하고 계속]** |
 | 비밀 열쇠 파일 (secret key file) | Move that file out of the folder and pick again |
 | 이 폴더는 바로 올릴 수 없어요 (this folder cannot be uploaded) | Fix what the screen says. A block means nothing was uploaded |
-| 도우미가 꺼졌어요 (helper stopped) | Close the window and double-click the bat file again |
+| 도우미가 꺼졌어요 (helper stopped) | Close the window and double-click `시작하기.bat` again |
+| No window opens and the black window shows a message | Follow the reason shown. The same text is kept in `%LOCALAPPDATA%\NetlifyOneClickKit\last-start-error.txt` |
 
 ### If internet or install fails (one step at a time)
 
 1. **Check the internet** by opening any website.
 2. **Antivirus** can block downloads. Only on a network you trust, turn it off for **10 minutes**, retry, and **turn it back on**.
 3. **Company/school Wi-Fi** often blocks downloads: try home Wi-Fi or a phone hotspot.
-4. **Advanced:** in a black window run `npm cache clean --force`, then `npm install -g netlify-cli`.
+4. **Advanced:** in Command Prompt run `npm cache clean --force`, then `npm install -g netlify-cli`.
 5. A company network may need a **proxy** setting: ask your IT staff.
 
 ---
@@ -242,12 +239,10 @@ double-click 시작하기.bat
 ### Files inside the kit folder
 | File/folder | What it does |
 |---|---|
-| `시작하기.bat` | Opens the window. **Start here.** |
-| `INSTALL.bat` | Window (install/update). `--classic` = black window |
-| `RUN.bat` | Window. `--classic` = 26-item full menu |
-| `UNINSTALL.bat` | Window (uninstall). `--classic` = black window |
-| `lib\dashboard.html` · `lib\dashboard_more.js` · `lib\dash_server.ps1` · `lib\dash_publish.ps1` · `lib\dash_manage.ps1` · `lib\dash_local.ps1` · `lib\dash_rules.ps1` · `lib\read_toml.mjs` · `lib\open_dashboard.bat` | The window |
-| `lib\start.ps1` | Old Korean black menu (used when the window cannot open) |
+| `시작하기.bat` | Opens the window. **The only file you run.** |
+| `lib\dashboard.html` · `lib\dashboard_more.js` · `lib\dash_server.ps1` · `lib\dash_publish.ps1` · `lib\dash_manage.ps1` · `lib\dash_local.ps1` · `lib\dash_rules.ps1` · `lib\read_toml.mjs` | The window |
+| `lib\setup.ps1` | Install and removal |
+| `lib\start_failed.ps1` | Says why the window did not open |
 | `images` | Screenshots used by the README |
 | `tests\dashboard` | Automated tests for development |
 | `sample-site\index.html` | A one-page **practice** sample site |
@@ -257,7 +252,7 @@ double-click 시작하기.bat
 
 ### Where your data is stored (Windows)
 - **Login key & settings:** `%APPDATA%\netlify\Config\config.json`
-  (After logging in from a black window, the key is kept in Windows **Credential Manager** instead of this file.)
+  (If you log in yourself from Command Prompt, the key is kept in Windows **Credential Manager** instead of this file.)
 - **What the window remembers (folder ↔ site, no secrets):** `%LOCALAPPDATA%\NetlifyOneClickKit`
 - **Where the Netlify tool installs:** `%APPDATA%\npm` (user folder — that's why no admin is needed)
 - **Note:** `%APPDATA%` is usually `C:\Users\(your name)\AppData\Roaming`.
@@ -266,36 +261,14 @@ double-click 시작하기.bat
 
 ## 14. Command reference
 
-You **don't need to memorize commands** — the menu runs them. For the curious, here is what each number in the English full menu (`RUN.bat --classic`) actually runs:
-
-> ⚠️ This black-window menu runs commands **in the kit folder**. Items 17 and 18 upload the kit folder itself, so they ask once more. Do work on your own website in the helper window.
-
-| Full-menu No. | Command run | Meaning |
-|---|---|---|
-| 1 | `netlify --version` | Show version |
-| 4 / 5 / 6 | `netlify login` / `logout` / `status` | Log in / out / status |
-| 7 | `netlify switch` | Switch to another account |
-| 8 | `netlify sites:list` | List my sites |
-| 9 | `netlify init` | Start this folder as a new site |
-| 10 / 11 | `netlify link` / `unlink` | Link / unlink folder ↔ site |
-| 12 | `netlify sites:create` | Create a new empty site |
-| 13 | `netlify dev` | Local preview server (stop: Ctrl+C) |
-| 14 | `netlify build` | Build the project |
-| 15 / 16 | `netlify functions:list` / `serve` | List / run functions locally |
-| 17 | `netlify deploy` | **Preview** deploy (safe) |
-| 18 | `netlify deploy --prod` | **Production** deploy (needs YES) |
-| 19 | `netlify watch` | Watch recent deploys |
-| 20 / 21 / 22 | `netlify env:list` / `set` / `unset` | View / set / remove env vars |
-| 23 / 24 | `netlify open:site` / `open:admin` | Open my site / admin page |
-| 25 | `netlify help` | Full help |
-| 26 | (type your own) | Run any command after `netlify` (advanced) |
+You **don't need to memorize commands**: everything is a button in the window. If you want to type commands, run `netlify help` in Command Prompt to see them all. Deploying that way skips the window's **safety check before upload.**
 
 ---
 
 ## 15. FAQ
 
 **Q. Do I have to memorize commands?**
-A. No. In the window you only press buttons. (Advanced users can type a command directly via full-menu item **26**.)
+A. No. In the window you only press buttons.
 
 **Q. Does it cost money?**
 A. The kit is free. The Netlify free plan has a limit of **300 credits per month** (15 per production deploy). Going over is **not charged**, but services may be paused. Checked on 2027-01-01; it can change, so see the [pricing page](https://www.netlify.com/pricing/).
@@ -304,13 +277,13 @@ A. The kit is free. The Netlify free plan has a limit of **300 credits per month
 A. The Netlify tool (netlify-cli) sends usage statistics and error reports to Netlify by default (at login your name and email may be included). To turn this off, create `NETLIFY_TELEMETRY_DISABLED` = `1` in your Windows **account environment variables** and restart the kit. See section 18.1 of [README.en.md](./README.en.md).
 
 **Q. What if I press the wrong thing and break something?**
-A. The **red buttons** (publish, remove) are hard to undo and start at once, so read the name and the list first. Other buttons (preview, practice, install, log out) also run at once, but they do not change what your live site shows. (The black windows still ask you to type `YES`.)
+A. The **red buttons** (publish, remove) are hard to undo and start at once, so read the name and the list first. Other buttons (preview, practice, install, log out) also run at once, but they do not change what your live site shows.
 
 **Q. Can I take down a site I published?**
 A. Yes. Manage or delete sites at https://app.netlify.com. See Netlify's help for details.
 
 **Q. The window won't open.**
-A. The black-window menu opens instead. To open one directly use `INSTALL.bat --classic`, `RUN.bat --classic` or `UNINSTALL.bat --classic` (English).
+A. The black window stays open and shows why. Check that you extracted the ZIP, that Edge (or Chrome) is installed, and that antivirus is not blocking PowerShell. The same text is kept in `%LOCALAPPDATA%\NetlifyOneClickKit\last-start-error.txt`.
 
 ---
 

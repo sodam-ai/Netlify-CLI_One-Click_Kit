@@ -1,4 +1,4 @@
-﻿# Tests for lib\dash_server.ps1 and the --gui modes of INSTALL.bat / UNINSTALL.bat.
+﻿# Tests for lib\dash_server.ps1 and lib\setup.ps1 as the window runs it.
 # Everything runs against a copy of the kit, fake netlify / npm, and redirected APPDATA etc.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path))
@@ -19,7 +19,6 @@ function Put([string]$path, [string]$text = 'x') { [void](MkDir2 (Split-Path -Pa
 # Review focus 1: the kit lives in a path with spaces, Korean, parentheses and &
 $kit = MkDir2 (Join-Path $tmp '빈 칸 (한글) & 키트')
 foreach ($n in @('lib', 'sample-site')) { Copy-Item -LiteralPath (Join-Path $root $n) -Destination $kit -Recurse }
-foreach ($n in @('INSTALL.bat', 'UNINSTALL.bat', 'RUN.bat')) { Copy-Item -LiteralPath (Join-Path $root $n) -Destination $kit }
 
 $prefix = MkDir2 (Join-Path $tmp 'prefix')
 $fakebin = MkDir2 (Join-Path $tmp 'fakebin')
@@ -138,7 +137,7 @@ try {
   Check 'http url is refused' { (Req 'POST' '/api/open' @{ kind = 'url'; url = 'http://example.com' }).code -eq 400 }
   Check 'a server on this PC can be opened' { (Req 'POST' '/api/open' @{ kind = 'url'; url = 'http://localhost:8888' }).code -eq 200 }
   Check 'a look-alike of localhost is refused' { (Req 'POST' '/api/open' @{ kind = 'url'; url = 'http://localhost.example.com:80' }).code -eq 400 -and (Req 'POST' '/api/open' @{ kind = 'url'; url = 'http://localhost:80@example.com' }).code -eq 400 }
-  Check 'advanced menu opens RUN.bat --classic' { (Req 'POST' '/api/open' @{ kind = 'advanced' }).code -eq 200 -and (Get-Content -LiteralPath $openLog -Raw -Encoding UTF8) -match 'RUN\.bat.*--classic' }
+  Check 'there is no black-window menu to open' { (Req 'POST' '/api/open' @{ kind = 'advanced' }).code -eq 400 }
 
   # --- info before install ---
   $info = (Req 'GET' '/api/info').json
@@ -551,8 +550,9 @@ try {
     $pv = (Req 'GET' '/api/removal-preview').json
     Check 'removal preview lists what exists' { @($pv.items | Where-Object { $_.exists }).Count -ge 2 }
     Check 'uninstall without YES does nothing' { (Act @{ act = 'uninstall'; confirm = 'yes' }).err -eq 'confirm' -and (Test-Path -LiteralPath $cli) }
-    & "$env:ComSpec" /d /c "`"$(Join-Path $kit 'UNINSTALL.bat')`" --gui" | Out-Null
-    Check 'UNINSTALL.bat --gui without YES exits 9 and keeps files' { $LASTEXITCODE -eq 9 -and (Test-Path -LiteralPath $cli) }
+    $setup = Join-Path $kit 'lib\setup.ps1'
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $setup -Action uninstall | Out-Null
+    Check 'setup.ps1 uninstall without YES exits 9 and keeps files' { $LASTEXITCODE -eq 9 -and (Test-Path -LiteralPath $cli) }
     $r = Act @{ act = 'uninstall'; confirm = 'YES' }
     Check 'removal preview names the helper notes' { @($pv.items | Where-Object { $_.path -eq $data -and $_.exists }).Count -eq 1 }
     Check 'uninstall removes and verifies' { $r.ok -and -not (Test-Path -LiteralPath $cli) -and -not (Test-Path -LiteralPath (Join-Path $appdata 'netlify')) }
@@ -561,7 +561,7 @@ try {
     $held = Join-Path $appdata 'netlify\Config\config.json'
     Put $held '{}'
     $lock = [IO.File]::Open($held, 'Open', 'Read', 'None')
-    try { $said = (& "$env:ComSpec" /d /c "`"$(Join-Path $kit 'UNINSTALL.bat')`" --gui YES") -join "`n"; $code = $LASTEXITCODE } finally { $lock.Close() }
+    try { $said = (& powershell -NoProfile -ExecutionPolicy Bypass -File $setup -Action uninstall -Answer YES) -join "`n"; $code = $LASTEXITCODE } finally { $lock.Close() }
     Check 'a folder that cannot be removed is not reported as all done' { $code -eq 1 -and (Test-Path -LiteralPath $held) -and $said -notmatch 'ALL DONE' }
   } else { $script:fail++; Write-Host 'FAIL environment is not redirected; uninstall tests skipped' }
 

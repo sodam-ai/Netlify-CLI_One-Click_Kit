@@ -98,6 +98,8 @@ async function startHelper(ctx, apiUrl) {
 
 function addRequests(ctx) {
   ctx.call = async (method, route, body) => {
+    // a ping after "the window was closed" would take that back
+    if (route === '/api/bye') clearInterval(ctx.heartbeat);
     const r = await fetch(`http://127.0.0.1:${ctx.port}${route}`, { method, headers: { 'x-kit-token': ctx.token, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     const text = await r.text();
     // code is the web status; the exit code a local job reports under that name is kept as exit
@@ -145,10 +147,13 @@ async function start(apiUrl) {
   await new Promise((r) => ctx.api.listen(0, '127.0.0.2', r));
   addRequests(ctx);
   await startHelper(ctx, apiUrl || `http://127.0.0.2:${ctx.api.address().port}`);
+  // like the real page: without pings the helper ends itself after five quiet minutes
+  ctx.heartbeat = setInterval(() => { ctx.call('GET', '/api/ping').catch(() => {}); }, 5000);
   return ctx;
 }
 
 async function stop(ctx) {
+  clearInterval(ctx.heartbeat);
   try { await ctx.call('POST', '/api/quit', {}); } catch (e) { console.log('note: the helper was already gone'); }
   await sleep(1500);
   ctx.server.kill();

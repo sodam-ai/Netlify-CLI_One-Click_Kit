@@ -177,9 +177,9 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
     busy: '다른 작업이 아직 진행 중이에요. 잠시 뒤 다시 시도해 주세요.',
     unread: '열 수 없는 폴더가 있어 올리지 않았어요. 그대로 올리면 그 안의 파일이 빠져요. 폴더 권한을 확인하거나, 그 폴더를 밖으로 옮긴 뒤 다시 골라 주세요.',
     timeout: 'Netlify 가 너무 오래 답이 없어 그만뒀어요. 인터넷을 확인하고 다시 시도해 주세요.',
-    server: '도우미가 요청을 처리하지 못했어요. 다시 해 보고, 계속되면 창을 닫고 bat 파일을 다시 실행해 주세요.',
-    auth: '이 창의 연결이 끊겼어요. 창을 닫고 bat 파일을 다시 실행해 주세요.',
-    gone: '도우미가 꺼졌어요. 이 창을 닫고 bat 파일을 다시 실행해 주세요.'
+    server: '도우미가 요청을 처리하지 못했어요. 다시 해 보고, 계속되면 창을 닫고 시작하기.bat 을 다시 실행해 주세요.',
+    auth: '이 창의 연결이 끊겼어요. 창을 닫고 시작하기.bat 을 다시 실행해 주세요.',
+    gone: '도우미가 꺼졌어요. 이 창을 닫고 시작하기.bat 을 다시 실행해 주세요.'
   };
 
   function failed(error, again) {
@@ -316,7 +316,6 @@ summary{cursor:pointer;font-size:14px;color:var(--pri-d);font-weight:600}
       button('update', '설치 · 업데이트', function () { run(async function () { await install(); await home(); }); }),
       button('diag', '문제 진단', function () { run(diagnose); }),
       button('help', '사용설명서', function () { api('/api/open', { kind: 'help' }).catch(failed); }),
-      button('advanced', '고급 메뉴 (검은 창)', function () { api('/api/open', { kind: 'advanced' }).catch(failed); }),
       button('remove', '지우기', function () { run(removeScreen); })
     );
     if (loggedIn()) {
