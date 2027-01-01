@@ -17,8 +17,8 @@ function Get-FolderScan($v, [string]$dir, $files = $null) {
   # settings file or on the website), so the whole chosen folder is checked as well
   if ($v.mode -eq 'full') {
     if ($seen -ine $top) { $also = @($top) }
-    # the walk skips dot names: a dot publish folder under base is looked at by itself
-    $also += @($v.baseDirs | Where-Object { $_ -and (Test-Path -LiteralPath $_) -and (Get-FullDir $_).Substring($top.Length) -match '\\\.' })
+    # the walk skips dot names and node_modules: such a folder under base is looked at by itself
+    $also += @($v.baseDirs | Where-Object { $_ -and (Test-Path -LiteralPath $_) -and (Get-FullDir $_).Substring($top.Length) -match '\\(\.|node_modules(\\|$))' })
   }
   elseif ($code -and (Test-Path -LiteralPath $code) -and -not (Test-Under (Get-FullDir $code) $seen)) { $also = @($code) }
   foreach ($extra in $also) {
@@ -139,6 +139,7 @@ function Test-DeployTarget($b) {
 function Test-DeployReady($b, $v, [string]$dir) {
   if ($v.mode -eq 'full') {
     if ([string]$b.trust -cne 'YES') { return Refuse 'trust' }
+    if ($v.unchecked) { return Refuse 'folder' 400 $null '설정 파일(netlify.toml)의 내용을 확인하지 못해 올리지 않았어요. 파일의 오타를 고친 뒤 다시 해 주세요.' }
     if ($v.needsParts) { return Refuse 'parts' 409 }
   } else {
     if ($v.needsBuild -and [string]$script:built[$dir] -cne $v.publishDir) { return Refuse 'build-first' 409 }

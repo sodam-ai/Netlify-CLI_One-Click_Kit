@@ -8,14 +8,17 @@ function Get-LocalProblem([string]$full, $toml) {
   if ($toml.unread) { return '설정 파일(netlify.toml)의 내용을 읽지 못해 실행할 수 없어요. 파일의 오타를 고친 뒤 다시 해 주세요.' }
   $why = Get-BaseProblem $full $toml
   if ($why) { return $why }
-  foreach ($p in (@($toml.publish) + $toml.otherPublish + $toml.devPublish)) {
-    $name = Get-PublishName $p
-    if (-not $name) { continue }
-    $at = if ($name -match ':') { $name } else { Get-FullDir (Join-Path $full $name) }
-    if (-not (Test-Under $at $full)) { return '설정 파일(netlify.toml)의 publish 가 이 폴더 밖을 가리켜 실행할 수 없어요. 상위 폴더의 파일까지 보일 수 있어요.' }
-    while ($at -and $at -ine $full) {
-      if ((Test-Path -LiteralPath $at) -and (Test-Link (Get-Item -LiteralPath $at -Force))) { return '설정의 publish 폴더가 바로가기(링크)라 실행할 수 없어요. 밖의 파일까지 보일 수 있어요. 진짜 폴더로 바꿔 주세요.' }
-      $at = [IO.Path]::GetDirectoryName($at)
+  # every folder netlify may serve: publish from here or from a base folder, and the base itself
+  $roots = @($full) + @($toml.bases | ForEach-Object { Get-PublishName $_ } | Where-Object { $_ } | ForEach-Object { Get-FullDir (Join-Path $full $_) })
+  $names = @('') + @(@($toml.publish) + $toml.otherPublish + $toml.devPublish | ForEach-Object { Get-PublishName $_ } | Where-Object { $_ })
+  foreach ($root in $roots) {
+    foreach ($name in $names) {
+      $at = if ($name -match ':') { $name } elseif ($name) { Get-FullDir (Join-Path $root $name) } else { $root }
+      if (-not (Test-Under $at $full)) { return '설정 파일(netlify.toml)의 publish 가 이 폴더 밖을 가리켜 실행할 수 없어요. 상위 폴더의 파일까지 보일 수 있어요.' }
+      while ($at -and $at -ine $full) {
+        if ((Test-Path -LiteralPath $at) -and (Test-Link (Get-Item -LiteralPath $at -Force))) { return '설정의 publish(base) 폴더가 바로가기(링크)라 실행할 수 없어요. 밖의 파일까지 보일 수 있어요. 진짜 폴더로 바꿔 주세요.' }
+        $at = [IO.Path]::GetDirectoryName($at)
+      }
     }
   }
   return $null
