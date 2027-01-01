@@ -931,7 +931,7 @@ This kit is provided **AS IS** without any warranty. Deploy results, charges, da
 
 The five figures in sections 16 to 19 are written in **Mermaid**.
 
-- **Checked environment:** all five figures (Korean and English) were drawn with Mermaid 11.17.2 in Microsoft Edge on Windows (2027-01-01). The revised figures have not yet been checked on the GitHub page or in other editors.
+- **Checked environment:** all five figures (Korean and English) were drawn with Mermaid 11.17.2 in Microsoft Edge on Windows (2027-01-01). All five also drew on the GitHub page. Other editors have not been checked.
 
 - GitHub [officially supports](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams) Mermaid inside Markdown.
 - Some editors and viewers show the raw text, such as `flowchart TD`. In that case, view it on the GitHub page or use an editor that supports Mermaid.
