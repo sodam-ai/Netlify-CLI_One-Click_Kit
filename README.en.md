@@ -14,7 +14,7 @@ Double-click `시작하기.bat` ("Start here") and a **helper window** opens.
 | Cost of the kit | Free (Apache License 2.0) |
 | Cost of the Netlify service | A free plan exists. See [Cost](#44-cost-free-and-paid) for limits |
 | Made by | SoDam AI Studio. An **independent tool, not affiliated with or endorsed by Netlify, Inc.** |
-| What this guide describes | Release `v1.1.0` (2027-01-01), available under [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases). The older `v1.0.0` ZIP **does not include** later features and **security fixes** |
+| What this guide describes | Version `v1.1.0` (2027-01-01). Take it from [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) if `v1.1.0` is listed there; if it is not (not published yet), use **Code → Download ZIP**. The older `v1.0.0` ZIP **does not include** later features and **security fixes** |
 
 **Where should I start?**
 
@@ -147,7 +147,7 @@ The kit, netlify-cli, and Node.js themselves are free.
 
 1. Open the repository: <https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit>
 2. Click the green **Code** button → **Download ZIP**.
-   - Or download **Source code (zip)** of **`v1.1.0`** from [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases). Do not use the older `v1.0.0`: it lacks the security fixes.
+   - If **`v1.1.0`** is listed under [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases), its **Source code (zip)** works too. Do not use the older `v1.0.0`: it lacks the security fixes.
 3. **Right-click the ZIP → Properties → check "Unblock" near the bottom → OK.** (If there is no such checkbox, skip this.)
 4. **Right-click the ZIP → Extract All.** Prefer a folder path without symbols such as `&`.
 5. **Check:** the extracted folder should contain `시작하기.bat` and `lib\dashboard.html`. If `lib\dashboard.html` is missing, you have an older version without the helper window.
@@ -159,6 +159,7 @@ The kit, netlify-cli, and Node.js themselves are free.
 | Step | What you do | What you should see | If not |
 |---|---|---|---|
 | 1 | Double-click `시작하기.bat` | A black window briefly, then the **Netlify 원클릭 도우미** (Netlify One-Click Helper) window | Check that you extracted the ZIP. If the black window stays with a message, see [13](#13-troubleshooting) |
+| 1-1 | (Only on a PC without Node.js) Click **[설치하고 계속]** (Install and continue) and answer **Yes** if Windows asks | It installs, then moves to the next screen | Use **[Node.js 받는 곳 열기]** (Open the Node.js download page) and install the LTS version yourself |
 | 2 | Wait (the first run installs the Netlify tool) | "Netlify 도구를 설치하는 중입니다" (Installing the Netlify tool) | Keep the window open. If it fails, check the internet and retry |
 | 3 | Click **Authorize** in the browser window that opens (within 10 minutes) | The helper moves to "무엇을 할까요?" (What would you like to do?) | Press **[다시 로그인]** (Log in again) |
 | 4 | Click **처음이라면: 연습으로 올려 보기** (First time? Try a practice upload) | "연습 성공" (Practice succeeded) and an address | Read the reason on screen, then **[문제 진단]** (Diagnosis) |
@@ -179,7 +180,7 @@ Double-click `시작하기.bat`. The window does the rest.
 - **If Node.js is missing or too old** you see "Node.js 가 먼저 필요해요" (Node.js is needed first).
   - If you see **[설치하고 계속]** (Install and continue), click it. If Windows asks for permission, choose **Yes**.
   - If you see **[Node.js 받는 곳 열기]** (Open the download page), click it, download the **LTS** version, and install it. The window moves on by itself when done.
-- The screen for installing the Netlify tool says "1 to 3 minutes". A slow connection can take longer. **Do not close the window.**
+- The screen for installing the Netlify tool says "1 to 3 minutes" (the details view says "3 to 10 minutes"). A slow connection can take longer. **Do not close the window.**
 - When you click **[설치하고 계속]**, the kit runs winget with the options that **accept its source and package agreements** and installs Node.js LTS silently. To read and accept the terms yourself, install it from the [Node.js download page](https://nodejs.org/en/download) instead.
 
 ### 7.2 Manual (developers and administrators)
@@ -231,7 +232,7 @@ Put a `netlify.toml` at the top of your website folder and the helper will also 
 
 The helper runs **the command written there**. Before that, installing packages (`npm install`) can also run install scripts that come with the project. Netlify's own build features (plugins, environment variables saved on your Netlify site) are not used. `redirects` and `headers` settings are applied when uploading.
 
-**If server code sits inside the folder being uploaded**, the pages are uploaded **without** the function folders and settings files such as `package.json` and `netlify.toml` (functions go up only as functions). Anyone who knows the address can read the other files, so keep secrets out by using a separate publish folder such as `public`. A layout where the build writes its output beside the function code is not uploaded.
+**If server code sits inside the folder being uploaded**, the pages are uploaded **without** the function folders (functions go up only as functions). If the folder being uploaded is the project folder itself, settings files such as `package.json` and `netlify.toml` are left out too. Anyone who knows the address can read the other files, so keep secrets out by using a separate publish folder such as `public`. A layout where the build writes its output beside the function code is not uploaded.
 
 **Projects with server features (functions, edge functions) or complex settings** work differently. The helper first asks **"이 프로젝트를 믿나요?"** (Do you trust this project?). After you press **[믿는 폴더예요, 계속]** (I trust it, continue), the Netlify tool builds and uploads inside that folder, using plugins and your site's environment variables. A simple `netlify/functions` folder with no `package.json` needs no question: the checked copy is uploaded together with the functions.
 
@@ -266,7 +267,7 @@ The helper runs **the command written there**. Before that, installing packages 
 | A folder with a file that cannot be read | It cannot be checked | Close the program using that file, or choose another folder |
 | 0 files, or more than 20,000 | Cannot upload | Choose a folder with website files only |
 | The publish folder is outside the folder you chose | A different folder could be uploaded | Fix the settings. **Run on my computer** is refused for the same reason |
-| `netlify.toml` also sets `publish` to a different folder elsewhere (such as `[context.…]`) | The folder that was checked and the folder that goes up would differ | Remove that line or make it match `publish` in `[build]` |
+| `netlify.toml` also sets `publish` to a folder other than the one in `[build]` elsewhere (such as `[context.…]`). With no `publish` in `[build]`, only for a folder starting with `.`, `node_modules` or a drive path | The folder that was checked and the folder that goes up would differ | Remove that line or make it match `publish` in `[build]` |
 | There is a `base` and the chosen folder sits inside a larger git project, or `base` points outside the chosen folder, or a second `netlify.toml` in the `base` folder sets anything besides redirects and headers, or a folder inside a larger git project names a functions folder outside it | Files that were never checked could be uploaded | Choose the top folder of the git project, or merge the settings into one file |
 | **Run on my computer**, or an upload by the netlify tool itself, in a folder whose `netlify.toml` cannot be read | The kit cannot tell which folder would be served | Fix the typo in the settings file |
 | A private key file (`.pem`, `.key` and the like) inside a project that the netlify tool uploads itself. Folders starting with a dot and `node_modules` are skipped, but a published folder under `base` is checked including its `node_modules` | A `base` setting (in the file or on the Netlify website) can make another folder go up, so the whole chosen folder is checked | Move the key file out of the project |
@@ -320,6 +321,7 @@ Press **[내 컴퓨터에서 실행]**, choose your project folder, then choose 
 - **Programs in that folder run on your PC.** Use it only with folders you trust.
 - It **does not run** if `publish` or `base` in `netlify.toml` points outside the chosen folder or goes through a link, or if `netlify.toml` cannot be read, because files above the folder could become visible.
 - Pressing **[중지]** (stop) or closing the helper window also stops the server. Closing the window also stops a build that never ends.
+- **If you are logged in and the folder's site is known** (uploaded before, or linked), the **environment variables saved on that Netlify site (secret values included)** are fetched and passed to the programs in that folder.
 - **Other devices on the same Wi-Fi may be able to reach the server** (this is how the netlify tool works). Do not start it on shared Wi-Fi such as a cafe or office.
 - If `package.json` lists packages, `npm install` runs first.
 - The Netlify tool may create a `.netlify` folder there and add it to `.gitignore`.
@@ -390,6 +392,9 @@ Try **[문제 진단]** (Diagnosis) on the home screen first. **[자세히 보�
 | "Node.js 가 먼저 필요해요" (Node.js is needed) | Press the button shown. If already installed, check the version is 22.13 or newer |
 | "설치는 끝났는데 도구를 찾지 못했어요" (Installed but tool not found) | Close the window and open it again |
 | "작업이 끝까지 되지 않았어요" (The task did not finish) | Read Details, check internet, antivirus, or company network, then retry |
+| "Netlify 가 너무 오래 답이 없어 그만뒀어요" (Netlify did not answer in time) | Check your internet and try again |
+| "만들기(빌드)는 끝났지만 올릴 완성본(index.html)이 없어요" (The build finished but there is no index.html to upload) | Check that `publish` in `netlify.toml` is the folder the build writes to |
+| "도우미가 꺼졌어요" (The helper has stopped) | Close the window and run `시작하기.bat` again. If the window sends no signal for over 5 minutes (sleep mode, for example), the helper stops by itself |
 | "인터넷 연결을 확인" (Check your internet) | Check Wi-Fi and press [다시 시도] (Retry) |
 | "로그인이 만료됐어요" / "로그인이 거절됐거나 시간이 지났어요" (Login expired or refused) | [다시 로그인] (Log in again). Approve within 10 minutes |
 | "이 폴더는 바로 올릴 수 없어요" (This folder cannot be uploaded) | Read the reason on screen and the table in [10.2](#102-when-the-helper-blocks-an-upload) |
@@ -537,12 +542,15 @@ flowchart TD
   D --> B
   C -->|"Yes"| S{"Server features or special settings?"}
   S -->|"Yes"| T["Confirm you trust the folder"]
-  T --> G
+  T --> P["Install packages if needed"]
+  P --> V{"Files to upload pass?"}
   S -->|"No"| E{"Build command present?"}
   E -->|"Yes"| K["Check what will run, then press"]
   K --> F["Install packages and build"]
   E -->|"No"| G["Choose the destination site"]
-  F --> G
+  F --> V
+  V -->|"No"| D
+  V -->|"Yes"| G
   G --> H["Upload as preview"]
   G --> I["Real publish"]
   H --> J["Check, then real publish"]
@@ -551,7 +559,7 @@ flowchart TD
 | Step | Explanation |
 |---|---|
 | 1 | The chosen folder is checked with the rules in [10.2](#102-when-the-helper-blocks-an-upload) |
-| 2 | If `netlify.toml` has a build command, the command is shown and, after your confirmation, packages are installed and that command is run. Secret key files and file count are checked again in the built output |
+| 2 | If `netlify.toml` has a build command, the command is shown and, after your confirmation, packages are installed and that command is run. Secret key files and file count are checked again in the built output. A project you marked as trusted gets its packages installed if needed, passes the file check, and is built by the Netlify tool during the upload |
 | 3 | Create a new site or choose an existing one. A folder uploaded before has its site pre-selected |
 | 4 | Previewing before real publish is recommended. You can also publish for real right away |
 
@@ -671,7 +679,7 @@ netlify --telemetry-disable
 | Fixed tasks only | The screen cannot make it run arbitrary commands |
 | Log masking | Email addresses and tokens of the form `nf?_` are hidden in on-screen logs |
 | Raw logs removed | The tool's raw output files are deleted when a job ends or is stopped |
-| Minimal storage | The kit itself stores only which folder went to which site, and the practice site ID |
+| Minimal storage | The kit itself stores only which folder went to which site, the practice site ID, and the reason and time when the window could not open (`last-start-error.txt`) |
 
 The kit's code has no feature that sends information to its author.
 
@@ -680,6 +688,7 @@ The kit's code has no feature that sends information to its author.
 - `config.json` may contain your login key **as is**. Never send it to anyone or show it on screen.
 - On a shared PC, **[로그아웃]** (Log out) when you finish.
 - Make sure the folder you upload has no personal data, passwords, or private material.
+- **Run on my computer** lets the programs in that folder read the site's environment variables ([10.5](#105-run-on-my-computer)). Use it only with folders you trust.
 - When it runs, the kit removes the "downloaded from the internet" mark from **its own files only** (`시작하기.bat` and the `lib` folder) and runs its own scripts with the PowerShell execution policy bypassed (`-ExecutionPolicy Bypass`). On a company PC, check with your administrator.
 
 ### 18.4 Known limits
@@ -713,7 +722,7 @@ Results on Windows 11, 2027-01-01:
 |---|---|---|
 | `rules` | Which folders may be uploaded | 159 / 0 |
 | `server` | The helper program | 154 / 0 |
-| `launcher` | The launcher and the install and removal script | 25 / 0 |
+| `launcher` | The launcher and the install and removal script | 26 / 0 |
 | `ui` | Screens (Edge) | 86 / 0 |
 | `realcli` | Real tool + fake server | 173 / 0 |
 
@@ -723,7 +732,7 @@ There is no build step, and the repository has no `package.json`, lint, or type-
 
 ### 19.3 Distribution
 
-- The official version is the latest one under [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases) (`v1.1.0`). Its ZIP is frozen at that point; later merged changes appear first in the **repository ZIP** (Code → Download ZIP).
+- Official versions are published under [Releases](https://github.com/sodam-ai/Netlify-CLI_One-Click_Kit/releases). Its ZIP is frozen at that point; later merged changes appear first in the **repository ZIP** (Code → Download ZIP).
 - There is no automatic check (CI). Tests, pull requests, merges and releases are run by a person.
 - File encoding rules: `시작하기.bat` is ASCII + CRLF, `.ps1` files are UTF-8 (BOM) + CRLF. If an editor changes these, the window may not open or text can be garbled.
 - Shape of the upload command: `netlify deploy --site <id> --no-build --dir <temporary folder>\site --json` (add `--functions` when there are functions, `--prod` for real publish). It runs in the temporary folder. A trusted-folder project runs `netlify deploy --site <id> --json`, adding `--dir`, `--functions`, `--no-build` or `--prod` as needed. With no `.git` folder in or above the chosen folder, it runs from the parent folder with `--cwd <chosen folder>`.
@@ -751,7 +760,7 @@ flowchart LR
 
 ## 20. Update history
 
-Compiled from Git commits, pull requests and releases. Click to expand. The versions published under Releases are `v1.0.0` and `v1.1.0`. `v1.1.0` contains everything from PR #6 to #15 made after `v1.0.0`.
+Compiled from Git commits, pull requests and releases. Click to expand. `v1.0.0` is published under Releases; check there whether `v1.1.0` has been published. `v1.1.0` contains everything from PR #6 to #15 made after `v1.0.0`.
 
 <details open>
 <summary><b>2027-01-01 · v1.1.0 — one file to run (PR #15)</b></summary>
@@ -761,7 +770,7 @@ Compiled from Git commits, pull requests and releases. Click to expand. The vers
 - Changed: if the window cannot open, the kit **shows why** and records it instead of opening a black-window menu
 - Install and removal moved to `lib\setup.ps1`
 - Security: during install and removal, a program of the same name (such as `node`) lying in the working folder can no longer run instead of the installed one
-- Running the kit without extracting the ZIP now explains what to do instead of showing a raw program error
+- Running the kit without extracting the ZIP now explains what to do, in English and Korean, instead of showing a raw program error
 </details>
 
 <details>
@@ -934,7 +943,7 @@ This kit is provided **AS IS** without any warranty. Deploy results, charges, da
 
 The five figures in sections 16 to 19 are written in **Mermaid**.
 
-- **Checked environment:** all five figures (Korean and English) were drawn with Mermaid 11.17.2 in Microsoft Edge on Windows (2027-01-01). All five also drew on the GitHub page. Other editors have not been checked.
+- **Checked environment:** all five figures (Korean and English) were drawn with Mermaid 11.17.2 in Microsoft Edge on Windows (2027-01-01). All five also drew on the GitHub page (before the check step was added to figure 2). Other editors have not been checked.
 
 - GitHub [officially supports](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams) Mermaid inside Markdown.
 - Some editors and viewers show the raw text, such as `flowchart TD`. In that case, view it on the GitHub page or use an editor that supports Mermaid.
